@@ -1,0 +1,607 @@
+import * as S from './store.js';
+import { render, speechText, plain, esc, hasCloze, clozeNumbers } from './text.js';
+import { preview, formatIvl } from './fsrs.js';
+import { readSpreadsheet } from './sheets.js';
+
+export const APP_VERSION = '0.1.0';
+const view = document.getElementById('view');
+const $ = (sel, root = view) => root.querySelector(sel);
+const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
+
+// ---------- Hilfen ----------
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+const go = (hash) => { location.hash = hash; };
+
+const LANGS = [
+  ['', '– keine –'], ['de-DE', 'Deutsch'], ['de-AT', 'Deutsch (Österreich)'], ['en-GB', 'Englisch (UK)'],
+  ['en-US', 'Englisch (US)'], ['fr-FR', 'Französisch'], ['it-IT', 'Italienisch'], ['es-ES', 'Spanisch'],
+  ['ja-JP', 'Japanisch'], ['zh-CN', 'Chinesisch'], ['ko-KR', 'Koreanisch'], ['nl-NL', 'Niederländisch'],
+  ['pt-PT', 'Portugiesisch'], ['ru-RU', 'Russisch'], ['sv-SE', 'Schwedisch'],
+];
+const langOptions = (sel) => LANGS.map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${l}</option>`).join('');
+
+function speak(text, lang) {
+  if (!('speechSynthesis' in window) || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  if (lang) {
+    u.lang = lang;
+    const voices = speechSynthesis.getVoices();
+    const norm = (l) => l.replace('_', '-').toLowerCase();
+    const v = voices.find((x) => norm(x.lang) === lang.toLowerCase()) || voices.find((x) => norm(x.lang).startsWith(lang.slice(0, 2).toLowerCase()));
+    if (v) u.voice = v;
+  }
+  speechSynthesis.speak(u);
+}
+if ('speechSynthesis' in window) speechSynthesis.getVoices();
+
+const TYPE_LABEL = { basic: 'Normal', reverse: 'Normal + Umkehrkarte', cloze: 'Lückentext' };
+
+// ---------- Lern-Warteschlange ----------
+function deckItems(deckId) {
+  const out = [];
+  for (const it of Object.values(S.col.items)) {
+    if (it.del) continue;
+    const c = S.col.cards[it.cardId];
+    if (c && !c.del && c.deckId === deckId) out.push(it);
+  }
+  return out;
+}
+function counts(deck, now = Date.now()) {
+  const end = S.nextDayStart(now);
+  let learn = 0, due = 0, nw = 0;
+  for (const it of deckItems(deck.id)) {
+    if ((it.state === 1 || it.state === 3) && it.due < end) learn++;
+    else if (it.state === 2 && it.due < end) due++;
+    else if (it.state === 0) nw++;
+  }
+  const newLeft = Math.max(0, (deck.newPerDay ?? 20) - S.newIntroducedToday(deck.id, now));
+  return { learn, due, new: Math.min(nw, newLeft), total: nw };
+}
+function nextItem(deck, lastId, now = Date.now()) {
+  const items = deckItems(deck.id);
+  const end = S.nextDayStart(now);
+  const pick = (list) => list.find((it) => it.id !== lastId) || null;
+
+  const learning = items.filter((it) => it.state === 1 || it.state === 3).sort((a, b) => a.due - b.due);
+  const learnNow = learning.filter((it) => it.due <= now);
+  const reviews = items.filter((it) => it.state === 2 && it.due < end).sort((a, b) => a.due - b.due);
+
+  let next = pick(learnNow) || pick(reviews);
+  if (next) return next;
+
+  const newLeft = (deck.newPerDay ?? 20) - S.newIntroducedToday(deck.id, now);
+  if (newLeft > 0) {
+    const start = S.dayStart(now);
+    const touched = new Set(Object.values(S.col.log).filter((l) => l.t >= start).map((l) => l.cardId));
+    const fresh = items.filter((it) => it.state === 0 && !touched.has(it.cardId))
+      .sort((a, b) => (S.col.cards[a.cardId].created - S.col.cards[b.cardId].created) || a.v.localeCompare(b.v));
+    if (fresh.length) return fresh[0];
+  }
+  // Nichts mehr fällig: Lernkarten vorziehen, die heute noch kommen
+  const later = learning.filter((it) => it.due < end);
+  return pick(later) || later[0] || learnNow[0] || reviews[0] || null;
+}
+
+// ---------- Router ----------
+let cleanup = null;
+function route() {
+  if (cleanup) { cleanup(); cleanup = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const [, page, id] = (location.hash || '#/').split('/');
+  window.scrollTo(0, 0);
+  try {
+    if (page === 'deck') viewDeck(id);
+    else if (page === 'learn') viewLearn(id);
+    else if (page === 'card') viewCard(id);
+    else if (page === 'new') viewCard(null, id);
+    else if (page === 'import') viewImport();
+    else if (page === 'settings') viewSettings();
+    else viewHome();
+  } catch (e) {
+    console.error(e);
+    view.innerHTML = `<div class="panel"><b>Fehler:</b> ${esc(e.message)}</div><a class="btn" href="#/">Zur Startseite</a>`;
+  }
+}
+
+// ---------- Startseite ----------
+function viewHome() {
+  const decks = S.liveDecks();
+  const n = (v, cls) => `<span class="${cls}${v ? '' : ' zero'}" title="">${v}</span>`;
+  view.innerHTML = `
+    <div class="row"><h1>Stapel</h1><span class="spacer"></span>
+      <button id="addDeck">+ Neuer Stapel</button>
+    </div>
+    ${decks.length ? `<ul class="decks">${decks.map((d) => {
+      const c = counts(d);
+      return `<li class="deck">
+        <a class="name" href="#/learn/${d.id}">${esc(d.name)}</a>
+        <span class="counts" title="Neu · Lernen · Fällig">${n(c.new, 'c-new')}${n(c.learn, 'c-learn')}${n(c.due, 'c-due')}</span>
+        <a class="btn icon" href="#/deck/${d.id}" aria-label="Stapel bearbeiten">⋯</a>
+      </li>`;
+    }).join('')}</ul>
+    <p class="muted small"><span class="c-new">Neu</span> · <span class="c-learn">Lernen</span> · <span class="c-due">Fällig</span></p>`
+    : `<div class="panel empty"><p>Noch keine Stapel.</p>
+       <p class="muted">Lege einen Stapel an oder importiere eine Tabelle (.xlsx, .ods, .csv).</p>
+       <div class="row" style="justify-content:center"><a class="btn primary" href="#/import">Tabelle importieren</a></div></div>`}
+  `;
+  $('#addDeck').onclick = () => {
+    const name = prompt('Name des neuen Stapels:');
+    if (name && name.trim()) { const d = S.createDeck(name); go(`#/deck/${d.id}`); }
+  };
+}
+
+// ---------- Stapel ansehen / einstellen ----------
+function viewDeck(id) {
+  const d = S.col.decks[id];
+  if (!d || d.del) return go('#/');
+  const c = counts(d);
+  view.innerHTML = `
+    <div class="row"><h1>${esc(d.name)}</h1><span class="spacer"></span>
+      <a class="btn primary" href="#/learn/${d.id}">Lernen</a>
+    </div>
+    <p class="muted"><span class="c-new">${c.new} neu</span> · <span class="c-learn">${c.learn} lernen</span> · <span class="c-due">${c.due} fällig</span> · ${S.cardsOfDeck(d.id).length} Karten</p>
+
+    <details class="panel"><summary><b>Stapel-Einstellungen</b></summary>
+      <label for="dName">Name</label><input type="text" id="dName" value="${esc(d.name)}">
+      <div class="grid2">
+        <div><label for="dNew">Neue Karten pro Tag</label><input type="number" id="dNew" min="0" max="9999" value="${d.newPerDay ?? 20}"></div>
+        <div><label for="dFuri">Furigana</label><select id="dFuri">
+          <option value="always"${d.furigana === 'always' ? ' selected' : ''}>immer anzeigen</option>
+          <option value="answer"${d.furigana === 'answer' ? ' selected' : ''}>erst mit der Antwort</option>
+          <option value="never"${d.furigana === 'never' ? ' selected' : ''}>nie anzeigen</option>
+        </select></div>
+        <div><label for="dLF">Sprache Vorderseite (Vorlesen)</label><select id="dLF">${langOptions(d.langFront)}</select></div>
+        <div><label for="dLB">Sprache Rückseite (Vorlesen)</label><select id="dLB">${langOptions(d.langBack)}</select></div>
+      </div>
+      <label class="check"><input type="checkbox" id="dAuto"${d.autoSpeak ? ' checked' : ''}> Automatisch vorlesen</label>
+      <div class="row" style="margin-top:1rem"><button class="primary" id="dSave">Speichern</button><span class="spacer"></span><button class="danger" id="dDel">Stapel löschen</button></div>
+    </details>
+
+    <div class="row"><h2>Karten</h2><span class="spacer"></span><a class="btn" href="#/new/${d.id}">+ Karte</a></div>
+    <input type="search" id="q" placeholder="Suchen …" style="margin-bottom:.6rem">
+    <ul class="cards" id="cardList"></ul>
+  `;
+  const list = $('#cardList');
+  const all = S.cardsOfDeck(d.id);
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase();
+    const shown = all.filter((k) => !q || (k.front + ' ' + k.back + ' ' + (k.tags || []).join(' ')).toLowerCase().includes(q));
+    list.innerHTML = shown.slice(0, 500).map((k) => `<li>
+        <a href="#/card/${k.id}" class="clip">${render(k.front)}</a>
+        <span class="clip muted">${render(k.back)}</span>
+        <span class="small muted">${k.type !== 'basic' ? TYPE_LABEL[k.type] : ''}</span>
+      </li>`).join('') + (shown.length > 500 ? `<li class="muted small">… ${shown.length - 500} weitere – Suche eingrenzen</li>` : '')
+      + (!shown.length ? `<li class="muted">Keine Karten.</li>` : '');
+  };
+  $('#q').oninput = draw;
+  draw();
+  $('#dSave').onclick = () => {
+    S.updateDeck(d, {
+      name: $('#dName').value.trim() || d.name,
+      newPerDay: Math.max(0, Number($('#dNew').value) || 0),
+      furigana: $('#dFuri').value, langFront: $('#dLF').value, langBack: $('#dLB').value,
+      autoSpeak: $('#dAuto').checked,
+    });
+    toast('Gespeichert');
+    viewDeck(id);
+  };
+  $('#dDel').onclick = () => {
+    if (confirm(`Stapel „${d.name}“ mit ${all.length} Karten löschen?`)) { S.deleteDeck(d); toast('Stapel gelöscht'); go('#/'); }
+  };
+}
+
+// ---------- Karte bearbeiten ----------
+function viewCard(cardId, deckIdForNew) {
+  const card = cardId ? S.col.cards[cardId] : null;
+  if (cardId && (!card || card.del)) return go('#/');
+  const deckId = card ? card.deckId : deckIdForNew;
+  const decks = S.liveDecks();
+  const type = card ? card.type : 'basic';
+  view.innerHTML = `
+    <h1>${card ? 'Karte bearbeiten' : 'Neue Karte'}</h1>
+    <div class="panel">
+      <div class="grid2">
+        <div><label for="cDeck">Stapel</label><select id="cDeck">${decks.map((d) => `<option value="${d.id}"${d.id === deckId ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
+        <div><label for="cType">Kartenart</label><select id="cType">${Object.entries(TYPE_LABEL).map(([k, l]) => `<option value="${k}"${k === type ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>
+      <div class="row" style="align-items:end"><label for="cFront" id="lFront" style="flex:1">Vorderseite</label>
+        <button class="icon" id="clozeBtn" type="button" title="Markierten Text zur Lücke machen">[…] Lücke</button></div>
+      <textarea id="cFront">${esc(card ? card.front : '')}</textarea>
+      <label for="cBack" id="lBack">Rückseite</label>
+      <textarea id="cBack">${esc(card ? card.back : '')}</textarea>
+      <label for="cTags">Tags (durch Leerzeichen getrennt)</label>
+      <input type="text" id="cTags" value="${esc(card ? (card.tags || []).join(' ') : '')}">
+      <p class="small muted">Furigana: <code>日本語[にほんご]</code> · Lückentext: <code>{{c1::Antwort}}</code> oder <code>{{c1::Antwort::Hinweis}}</code></p>
+      <h2>Vorschau</h2>
+      <div class="study-card" id="prev" style="font-size:1.2rem;min-height:6rem"></div>
+      <div class="row" style="margin-top:1rem">
+        <button class="primary" id="cSave">${card ? 'Speichern' : 'Hinzufügen'}</button>
+        ${card ? '' : '<button id="cSaveNext">Hinzufügen + nächste</button>'}
+        <span class="spacer"></span>
+        ${card ? '<button id="cReset">Lernstand zurücksetzen</button><button class="danger" id="cDel">Löschen</button>' : ''}
+      </div>
+    </div>`;
+  if (!decks.length) { view.innerHTML = '<p>Bitte zuerst einen Stapel anlegen.</p><a class="btn" href="#/">Zurück</a>'; return; }
+
+  const updateLabels = () => {
+    const t = $('#cType').value;
+    $('#lFront').textContent = t === 'cloze' ? 'Text mit Lücken' : 'Vorderseite';
+    $('#lBack').textContent = t === 'cloze' ? 'Zusatzinfo (erscheint mit der Lösung)' : 'Rückseite';
+    $('#clozeBtn').style.visibility = t === 'cloze' ? 'visible' : 'hidden';
+    drawPreview();
+  };
+  const drawPreview = () => {
+    const t = $('#cType').value, f = $('#cFront').value, b = $('#cBack').value;
+    if (t === 'cloze') {
+      const n = clozeNumbers(f)[0] || 1;
+      $('#prev').innerHTML = `<div>${render(f, { cloze: n, reveal: true })}</div>${b ? `<div class="extra">${render(b)}</div>` : ''}`;
+    } else $('#prev').innerHTML = `<div>${render(f)}</div><hr><div>${render(b)}</div>`;
+  };
+  $('#cType').onchange = updateLabels;
+  $('#cFront').oninput = drawPreview;
+  $('#cBack').oninput = drawPreview;
+  updateLabels();
+
+  $('#clozeBtn').onclick = () => {
+    const ta = $('#cFront');
+    const { selectionStart: a, selectionEnd: b, value } = ta;
+    const n = (Math.max(0, ...clozeNumbers(value)) || 0) + 1;
+    const sel = value.slice(a, b) || '…';
+    ta.value = value.slice(0, a) + `{{c${n}::${sel}}}` + value.slice(b);
+    ta.focus();
+    drawPreview();
+  };
+
+  const collect = () => {
+    let t = $('#cType').value;
+    const front = $('#cFront').value.trim();
+    if (!front) { toast('Die Vorderseite ist leer.'); return null; }
+    if (t === 'cloze' && !hasCloze(front)) { toast('Lückentext braucht mindestens eine Lücke {{c1::…}}'); return null; }
+    return { deckId: $('#cDeck').value, type: t, front, back: $('#cBack').value.trim(), tags: $('#cTags').value.split(/[\s,;]+/).filter(Boolean) };
+  };
+  $('#cSave').onclick = () => {
+    const data = collect(); if (!data) return;
+    if (card) S.updateCard(card, data); else S.createCard(data);
+    toast(card ? 'Gespeichert' : 'Karte hinzugefügt');
+    go(`#/deck/${data.deckId}`);
+  };
+  if (!card) $('#cSaveNext').onclick = () => {
+    const data = collect(); if (!data) return;
+    S.createCard(data);
+    toast('Karte hinzugefügt');
+    $('#cFront').value = ''; $('#cBack').value = ''; $('#cFront').focus(); drawPreview();
+  };
+  if (card) {
+    $('#cDel').onclick = () => { if (confirm('Karte löschen?')) { S.deleteCard(card); toast('Karte gelöscht'); go(`#/deck/${card.deckId}`); } };
+    $('#cReset').onclick = () => { if (confirm('Lernstand dieser Karte zurücksetzen? Sie gilt dann wieder als neu.')) { S.resetCard(card); toast('Zurückgesetzt'); } };
+  }
+}
+
+// ---------- Lernen ----------
+function viewLearn(deckId) {
+  const deck = S.col.decks[deckId];
+  if (!deck || deck.del) return go('#/');
+  let item = null, revealed = false, lastId = null;
+  const undoStack = [];
+
+  const sides = (it) => {
+    const card = S.col.cards[it.cardId];
+    const lf = deck.langFront, lb = deck.langBack;
+    if (it.v.startsWith('c')) {
+      const n = Number(it.v.slice(1));
+      return {
+        q: render(card.front, { cloze: n }), qSpeak: speechText(card.front, { cloze: n }), qLang: lf,
+        a: render(card.front, { cloze: n, reveal: true }) + (card.back ? `<div class="extra">${render(card.back)}</div>` : ''),
+        aSpeak: speechText(card.front), aLang: lf, cloze: true,
+      };
+    }
+    const rev = it.v === 'r';
+    const qT = rev ? card.back : card.front, aT = rev ? card.front : card.back;
+    return { q: render(qT), qSpeak: speechText(qT), qLang: rev ? lb : lf, a: render(aT), aSpeak: speechText(aT), aLang: rev ? lf : lb };
+  };
+
+  const draw = () => {
+    const c = counts(deck);
+    if (!item) {
+      view.innerHTML = `<div class="panel empty"><h1>Geschafft! 🎉</h1>
+        <p class="muted">Für heute ist in „${esc(deck.name)}“ nichts mehr fällig.</p>
+        <div class="row" style="justify-content:center"><a class="btn" href="#/">Zur Übersicht</a>
+        ${undoStack.length ? '<button id="undo">Letzte Bewertung rückgängig</button>' : ''}</div></div>`;
+      if (undoStack.length) $('#undo').onclick = undo;
+      return;
+    }
+    const s = sides(item);
+    const now = Date.now();
+    const furiClass = deck.furigana === 'never' || (deck.furigana === 'answer' && !revealed) ? 'hide-rt' : '';
+    const next = revealed ? preview(item, now) : null;
+    const card = S.col.cards[item.cardId];
+    view.innerHTML = `
+      <div class="study">
+        <div class="study-head">
+          <a href="#/" class="btn icon" aria-label="Zurück">←</a>
+          <b style="flex:1">${esc(deck.name)}</b>
+          <span class="counts"><span class="c-new">${c.new}</span><span class="c-learn">${c.learn}</span><span class="c-due">${c.due}</span></span>
+          <button class="icon" id="undo" ${undoStack.length ? '' : 'disabled'} title="Rückgängig (Z)">↶</button>
+          <a class="btn icon" href="#/card/${card.id}" title="Karte bearbeiten">✎</a>
+        </div>
+        <div class="study-card ${furiClass}">
+          <div>${revealed && s.cloze ? s.a : s.q} ${s.qSpeak ? `<button class="speak" id="sayQ" aria-label="Vorlesen">🔊</button>` : ''}</div>
+          ${revealed && !s.cloze ? `<hr><div>${s.a} ${s.aSpeak ? `<button class="speak" id="sayA" aria-label="Vorlesen">🔊</button>` : ''}</div>` : ''}
+        </div>
+        ${revealed ? `<div class="answer-bar">
+            ${[[1, 'again', 'Nochmal'], [2, 'hard', 'Schwer'], [3, 'good', 'Gut'], [4, 'easy', 'Leicht']].map(([g, cls, l]) =>
+              `<button class="${cls}" data-g="${g}"><span>${l} <kbd>${g}</kbd></span><span class="ivl">${formatIvl(next[g].due - now)}</span></button>`).join('')}
+          </div>`
+        : `<div class="show-bar"><button class="primary" id="show">Antwort zeigen <kbd>Leertaste</kbd></button></div>`}
+      </div>`;
+    $('#undo').onclick = undo;
+    const sq = $('#sayQ'); if (sq) sq.onclick = () => speak(revealed && s.cloze ? s.aSpeak : s.qSpeak, s.qLang);
+    const sa = $('#sayA'); if (sa) sa.onclick = () => speak(s.aSpeak, s.aLang);
+    if (revealed) $$('.answer-bar button').forEach((b) => (b.onclick = () => answer(Number(b.dataset.g))));
+    else $('#show').onclick = reveal;
+  };
+
+  const showNext = () => {
+    item = nextItem(deck, lastId);
+    revealed = false;
+    draw();
+    if (item && deck.autoSpeak) { const s = sides(item); speak(s.qSpeak, s.qLang); }
+  };
+  const reveal = () => {
+    if (!item || revealed) return;
+    revealed = true;
+    draw();
+    if (deck.autoSpeak) { const s = sides(item); speak(s.aSpeak, s.aLang); }
+  };
+  const answer = (g) => {
+    if (!item || !revealed) return;
+    const now = Date.now();
+    const before = { ...item };
+    const res = preview(item, now)[g];
+    Object.assign(S.col.items[item.id], res);
+    const logId = S.logReview(item, g, before.state, now);
+    undoStack.push({ before, logId });
+    if (undoStack.length > 30) undoStack.shift();
+    S.save();
+    lastId = item.id;
+    showNext();
+  };
+  const undo = () => {
+    const u = undoStack.pop();
+    if (!u) return;
+    S.col.items[u.before.id] = { ...u.before, mod: Date.now() };
+    if (u.logId) delete S.col.log[u.logId];
+    S.save();
+    item = S.col.items[u.before.id];
+    lastId = null;
+    revealed = true;
+    draw();
+    toast('Rückgängig gemacht');
+  };
+
+  const onKey = (e) => {
+    if (e.target.closest('input, textarea, select')) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!revealed) reveal(); else answer(3);
+    } else if (revealed && ['1', '2', '3', '4'].includes(e.key)) answer(Number(e.key));
+    else if (e.key === 'z' || e.key === 'Z') undo();
+    else if (e.key === 'v' || e.key === 'V') { const s = item && sides(item); if (s) speak(revealed ? s.aSpeak : s.qSpeak, revealed ? s.aLang : s.qLang); }
+  };
+  document.addEventListener('keydown', onKey);
+  cleanup = () => document.removeEventListener('keydown', onKey);
+  showNext();
+}
+
+// ---------- Import ----------
+const ROLES = [['', '– ignorieren –'], ['front', 'Vorderseite'], ['back', 'Rückseite'], ['deck', 'Stapel'], ['tags', 'Tags'], ['type', 'Kartenart']];
+const GUESS = [
+  ['front', /^(vorder|front|frage|question|begriff|wort|kanji|ausdruck|term|text)/i],
+  ['back', /^(rück|ruck|back|antwort|answer|bedeutung|übersetzung|uebersetzung|meaning|definition|lösung|zusatz)/i],
+  ['deck', /^(stapel|deck|kategorie|lektion|thema)/i],
+  ['tags', /^(tag|schlagw|stichw)/i],
+  ['type', /^(typ|type|kartenart|art)$/i],
+];
+function parseType(v) {
+  const s = String(v || '').trim().toLowerCase();
+  if (!s) return null;
+  if (/^(umkehr|beide|reverse|both|r|2|hin.*rück)/.test(s)) return 'reverse';
+  if (/^(lücke|luecke|lückentext|cloze|l|c)/.test(s)) return 'cloze';
+  return 'basic';
+}
+
+let imp = null;
+function viewImport() {
+  view.innerHTML = `
+    <h1>Tabelle importieren</h1>
+    <div class="panel">
+      <p>Excel (<b>.xlsx</b>), LibreOffice (<b>.ods</b>) oder Text (<b>.csv</b>, <b>.tsv</b>). Eine Zeile = eine Karte.</p>
+      <input type="file" id="file" accept=".xlsx,.xlsm,.ods,.csv,.tsv,.txt">
+    </div>
+    <div id="impBody"></div>`;
+  $('#file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    $('#impBody').innerHTML = '<p class="muted">Lese Datei …</p>';
+    try {
+      const { sheets } = await readSpreadsheet(file);
+      imp = { name: file.name, sheets, sheet: 0, header: true, roles: [], deck: '', newDeck: file.name.replace(/\.[^.]+$/, ''), defType: 'auto', dup: 'skip' };
+      imp.deck = '__new';
+      guessRoles();
+      drawImport();
+    } catch (err) {
+      console.error(err);
+      $('#impBody').innerHTML = `<div class="panel"><b>Fehler:</b> ${esc(err.message)}</div>`;
+    }
+  };
+}
+function guessRoles() {
+  const rows = imp.sheets[imp.sheet].rows;
+  const width = rows[0]?.length || 0;
+  const head = rows[0] || [];
+  const roles = Array(width).fill('');
+  let anyHeader = false;
+  head.forEach((h, i) => {
+    for (const [role, re] of GUESS) if (re.test(String(h).trim()) && !roles.includes(role)) { roles[i] = role; anyHeader = true; break; }
+  });
+  imp.header = anyHeader;
+  if (!roles.includes('front') && width > 0) { const i = roles.findIndex((r) => !r); if (i >= 0) roles[i] = 'front'; }
+  if (!roles.includes('back') && width > 1) { const i = roles.findIndex((r) => !r); if (i >= 0) roles[i] = 'back'; }
+  imp.roles = roles;
+}
+function importRows() {
+  const rows = imp.sheets[imp.sheet].rows;
+  return (imp.header ? rows.slice(1) : rows).filter((r) => r.some((c) => c.trim()));
+}
+function drawImport() {
+  const sheet = imp.sheets[imp.sheet];
+  const rows = importRows();
+  const width = sheet.rows[0]?.length || 0;
+  const head = imp.header ? sheet.rows[0] : Array.from({ length: width }, (_, i) => `Spalte ${i + 1}`);
+  const decks = S.liveDecks();
+  const hasDeckCol = imp.roles.includes('deck');
+  const hasTypeCol = imp.roles.includes('type');
+  $('#impBody').innerHTML = `
+    <div class="panel">
+      ${imp.sheets.length > 1 ? `<label for="iSheet">Tabellenblatt</label><select id="iSheet">${imp.sheets.map((s, i) => `<option value="${i}"${i === imp.sheet ? ' selected' : ''}>${esc(s.name)} (${s.rows.length} Zeilen)</option>`).join('')}</select>` : ''}
+      <label class="check"><input type="checkbox" id="iHead"${imp.header ? ' checked' : ''}> Erste Zeile ist Überschrift</label>
+      <div class="grid2">
+        <div><label for="iDeck">${hasDeckCol ? 'Stapel, wenn die Stapel-Spalte leer ist' : 'In Stapel'}</label>
+          <select id="iDeck"><option value="__new"${imp.deck === '__new' ? ' selected' : ''}>Neuer Stapel …</option>
+          ${decks.map((d) => `<option value="${d.id}"${d.id === imp.deck ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
+        <div ${imp.deck === '__new' ? '' : 'hidden'}><label for="iNew">Name des neuen Stapels</label><input type="text" id="iNew" value="${esc(imp.newDeck)}"></div>
+        <div><label for="iType">Kartenart${hasTypeCol ? ', wenn die Spalte leer ist' : ''}</label><select id="iType">
+          <option value="auto"${imp.defType === 'auto' ? ' selected' : ''}>automatisch (Lückentext wenn {{c1::…}})</option>
+          <option value="basic"${imp.defType === 'basic' ? ' selected' : ''}>Normal</option>
+          <option value="reverse"${imp.defType === 'reverse' ? ' selected' : ''}>Normal + Umkehrkarte</option>
+        </select></div>
+        <div><label for="iDup">Gleiche Vorderseite schon vorhanden</label><select id="iDup">
+          <option value="skip"${imp.dup === 'skip' ? ' selected' : ''}>überspringen</option>
+          <option value="update"${imp.dup === 'update' ? ' selected' : ''}>Karte aktualisieren (Lernstand bleibt)</option>
+          <option value="add"${imp.dup === 'add' ? ' selected' : ''}>trotzdem neu anlegen</option>
+        </select></div>
+      </div>
+    </div>
+    <h2>Spalten zuordnen</h2>
+    <div class="table-wrap"><table class="preview">
+      <thead><tr>${head.map((h, i) => `<th><div class="small muted">${esc(h)}</div>
+        <select data-col="${i}">${ROLES.map(([v, l]) => `<option value="${v}"${imp.roles[i] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></th>`).join('')}</tr></thead>
+      <tbody>${rows.slice(0, 8).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table></div>
+    <p class="muted small">${rows.length} Zeilen${rows.length > 8 ? ', Vorschau zeigt die ersten 8' : ''}.</p>
+    <div class="row"><button class="primary" id="iGo" ${imp.roles.includes('front') ? '' : 'disabled'}>${rows.length} Karten importieren</button>
+      ${imp.roles.includes('front') ? '' : '<span class="muted">Bitte eine Spalte als „Vorderseite“ wählen.</span>'}</div>`;
+
+  const sh = $('#iSheet'); if (sh) sh.onchange = () => { imp.sheet = Number(sh.value); guessRoles(); drawImport(); };
+  $('#iHead').onchange = (e) => { imp.header = e.target.checked; drawImport(); };
+  $('#iDeck').onchange = (e) => { imp.deck = e.target.value; drawImport(); };
+  const nw = $('#iNew'); if (nw) nw.oninput = () => { imp.newDeck = nw.value; };
+  $('#iType').onchange = (e) => { imp.defType = e.target.value; };
+  $('#iDup').onchange = (e) => { imp.dup = e.target.value; };
+  $$('select[data-col]').forEach((s) => (s.onchange = () => {
+    const i = Number(s.dataset.col);
+    if (s.value) imp.roles = imp.roles.map((r, j) => (r === s.value && j !== i ? '' : r));
+    imp.roles[i] = s.value;
+    drawImport();
+  }));
+  $('#iGo').onclick = runImport;
+}
+function runImport() {
+  const rows = importRows();
+  const col = (role) => imp.roles.indexOf(role);
+  const iF = col('front'), iB = col('back'), iD = col('deck'), iT = col('tags'), iK = col('type');
+  let fallbackDeck = imp.deck !== '__new' ? S.col.decks[imp.deck] : null;
+  const getFallback = () => {
+    if (!fallbackDeck) fallbackDeck = S.deckByName(imp.newDeck || 'Import') || S.createDeck(imp.newDeck || 'Import');
+    return fallbackDeck;
+  };
+  // Vorhandene Vorderseiten je Stapel
+  const index = new Map();
+  for (const c of Object.values(S.col.cards)) if (!c.del) index.set(c.deckId + '|' + plain(c.front).toLowerCase(), c);
+
+  let added = 0, updated = 0, skipped = 0;
+  const touchedDecks = new Set();
+  for (const r of rows) {
+    const front = (r[iF] || '').trim();
+    if (!front) { skipped++; continue; }
+    const back = iB >= 0 ? (r[iB] || '').trim() : '';
+    const deckName = iD >= 0 ? (r[iD] || '').trim() : '';
+    const deck = deckName ? (S.deckByName(deckName) || S.createDeck(deckName)) : getFallback();
+    touchedDecks.add(deck.id);
+    let type = iK >= 0 ? parseType(r[iK]) : null;
+    if (!type) type = imp.defType === 'auto' ? (hasCloze(front) ? 'cloze' : 'basic') : imp.defType;
+    if (type === 'cloze' && !hasCloze(front)) type = 'basic';
+    const tags = iT >= 0 ? (r[iT] || '').split(/[\s,;]+/).filter(Boolean) : [];
+    const key = deck.id + '|' + plain(front).toLowerCase();
+    const existing = index.get(key);
+    if (existing && imp.dup === 'skip') { skipped++; continue; }
+    if (existing && imp.dup === 'update') { S.updateCard(existing, { back, type, tags: tags.length ? tags : existing.tags }); updated++; continue; }
+    const c = S.createCard({ deckId: deck.id, front, back, type, tags });
+    index.set(key, c);
+    added++;
+  }
+  S.flush();
+  toast(`${added} neu, ${updated} aktualisiert, ${skipped} übersprungen`);
+  imp = null;
+  go(touchedDecks.size === 1 ? `#/deck/${[...touchedDecks][0]}` : '#/');
+}
+
+// ---------- Einstellungen ----------
+function viewSettings() {
+  const cards = Object.values(S.col.cards).filter((c) => !c.del).length;
+  const decks = S.liveDecks().length;
+  view.innerHTML = `
+    <h1>Einstellungen</h1>
+    <div class="panel">
+      <h2 style="margin-top:0">Sicherung</h2>
+      <p class="muted">${decks} Stapel · ${cards} Karten · Lernverlauf: ${Object.keys(S.col.log).length} Wiederholungen</p>
+      <div class="row">
+        <button id="exp">Sicherung speichern (.json)</button>
+        <label class="btn" style="margin:0">Sicherung einlesen<input type="file" id="imp" accept=".json,application/json" hidden></label>
+      </div>
+      <p class="small muted">Beim Einlesen werden beide Stände zusammengeführt: Je Karte gilt die zuletzt geänderte Fassung, kein Lernfortschritt geht verloren.</p>
+    </div>
+    <div class="panel">
+      <h2 style="margin-top:0">Dropbox-Abgleich</h2>
+      <p class="muted">Kommt im nächsten Schritt.</p>
+    </div>
+    <p class="small muted">Lernkarten ${APP_VERSION} · Lernverfahren FSRS-5</p>`;
+  $('#exp').onclick = () => {
+    const blob = new Blob([JSON.stringify(S.col)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Lernkarten-Sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  $('#imp').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const other = JSON.parse(await f.text());
+      if (!other.schema || !other.cards) throw new Error('Das ist keine Lernkarten-Sicherung.');
+      S.replaceCollection(S.mergeCollections(S.col, other));
+      await S.flush();
+      toast('Sicherung eingelesen');
+      viewSettings();
+    } catch (err) { toast('Fehler: ' + err.message); }
+  };
+}
+
+// ---------- Start ----------
+await S.load();
+window.addEventListener('hashchange', route);
+window.addEventListener('pagehide', () => S.flush());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') S.flush(); });
+route();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service Worker:', e));
+}
