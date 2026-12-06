@@ -1,6 +1,6 @@
 // Öffentliche Einstellungen der App. Der Dropbox-App-Schlüssel ist kein Geheimnis
 // (Anmeldung per PKCE ohne App-Secret); er legt nur fest, welche Dropbox-App sich anmeldet.
-export const DROPBOX_APP_KEY = '';
+export const DROPBOX_APP_KEY = 'ogmcsen0hki2rzm';
 
 // Dateien im App-Ordner der Dropbox
 export const DATA_PATH = '/lernkarten.json';
