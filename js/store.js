@@ -47,20 +47,34 @@ const listeners = new Set();
 export const onChange = (fn) => listeners.add(fn);
 
 let timer = null;
-export function save() {
-  col.mod = Date.now();
+// fromSync: Änderung kam vom Abgleich selbst und muss nicht wieder hochgeladen werden
+export function save({ fromSync = false } = {}) {
+  if (!fromSync) col.mod = Date.now();
   clearTimeout(timer);
   timer = setTimeout(flush, 250);
-  listeners.forEach((fn) => fn());
+  listeners.forEach((fn) => fn({ fromSync }));
 }
 export async function flush() {
   clearTimeout(timer);
   timer = null;
   await kvSet(KEY, col);
 }
-export function replaceCollection(c) {
+export function replaceCollection(c, opts) {
   col = c;
-  save();
+  save(opts);
+}
+
+// Inhaltlicher Fingerabdruck (ohne Zeitstempel der Sammlung), um „hat sich etwas geändert?“ zu prüfen
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+export function fingerprint(c) {
+  let h = 0, n = 0;
+  for (const key of ['decks', 'cards', 'items']) for (const [id, v] of Object.entries(c[key] || {})) { n++; h = (h + hashStr(id + ':' + (v.mod || 0))) >>> 0; }
+  for (const [id, l] of Object.entries(c.log || {})) { n++; h = (h + hashStr(id + (l.del ? ':x' : ''))) >>> 0; }
+  return n + ':' + h;
 }
 
 // ---------- Stapel ----------
@@ -157,6 +171,10 @@ export const nextDayStart = (now = Date.now()) => {
 };
 
 // ---------- Protokoll ----------
+export const liveLog = () => Object.values(col.log).filter((l) => !l.del);
+export function undoLog(id) {
+  if (col.log[id]) col.log[id] = { ...col.log[id], del: true };
+}
 export function logReview(item, grade, prevState, now) {
   const id = uid();
   col.log[id] = { id, item: item.id, cardId: item.cardId, g: grade, ps: prevState, t: now };
@@ -165,7 +183,7 @@ export function logReview(item, grade, prevState, now) {
 export function newIntroducedToday(deckId, now = Date.now()) {
   const start = dayStart(now);
   const seen = new Set();
-  for (const l of Object.values(col.log)) {
+  for (const l of liveLog()) {
     if (l.t >= start && l.ps === 0) {
       const c = col.cards[l.cardId];
       if (c && c.deckId === deckId) seen.add(l.item);
@@ -175,7 +193,7 @@ export function newIntroducedToday(deckId, now = Date.now()) {
 }
 export function reviewedToday(cardId, now = Date.now()) {
   const start = dayStart(now);
-  return Object.values(col.log).some((l) => l.cardId === cardId && l.t >= start);
+  return liveLog().some((l) => l.cardId === cardId && l.t >= start);
 }
 
 // ---------- Zusammenführen (Sicherung / Dropbox) ----------
@@ -191,7 +209,8 @@ export function mergeCollections(a, b) {
     }
     out[key] = all;
   }
-  out.log = { ...a.log, ...b.log };
+  out.log = { ...a.log };
+  for (const [id, l] of Object.entries(b.log || {})) if (!out.log[id] || l.del) out.log[id] = l; // gelöscht (rückgängig) gewinnt
   out.mod = Math.max(a.mod || 0, b.mod || 0);
   return out;
 }

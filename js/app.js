@@ -2,8 +2,9 @@ import * as S from './store.js';
 import { render, speechText, plain, esc, hasCloze, clozeNumbers } from './text.js';
 import { preview, formatIvl } from './fsrs.js';
 import { readSpreadsheet } from './sheets.js';
+import * as Sync from './sync.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -80,7 +81,7 @@ function nextItem(deck, lastId, now = Date.now()) {
   const newLeft = (deck.newPerDay ?? 20) - S.newIntroducedToday(deck.id, now);
   if (newLeft > 0) {
     const start = S.dayStart(now);
-    const touched = new Set(Object.values(S.col.log).filter((l) => l.t >= start).map((l) => l.cardId));
+    const touched = new Set(S.liveLog().filter((l) => l.t >= start).map((l) => l.cardId));
     const fresh = items.filter((it) => it.state === 0 && !touched.has(it.cardId))
       .sort((a, b) => (S.col.cards[a.cardId].created - S.col.cards[b.cardId].created) || a.v.localeCompare(b.v));
     if (fresh.length) return fresh[0];
@@ -378,7 +379,7 @@ function viewLearn(deckId) {
     const u = undoStack.pop();
     if (!u) return;
     S.col.items[u.before.id] = { ...u.before, mod: Date.now() };
-    if (u.logId) delete S.col.log[u.logId];
+    if (u.logId) S.undoLog(u.logId);
     S.save();
     item = S.col.items[u.before.id];
     lastId = null;
@@ -562,7 +563,7 @@ function viewSettings() {
     <h1>Einstellungen</h1>
     <div class="panel">
       <h2 style="margin-top:0">Sicherung</h2>
-      <p class="muted">${decks} Stapel · ${cards} Karten · Lernverlauf: ${Object.keys(S.col.log).length} Wiederholungen</p>
+      <p class="muted">${decks} Stapel · ${cards} Karten · Lernverlauf: ${S.liveLog().length} Wiederholungen</p>
       <div class="row">
         <button id="exp">Sicherung speichern (.json)</button>
         <label class="btn" style="margin:0">Sicherung einlesen<input type="file" id="imp" accept=".json,application/json" hidden></label>
@@ -571,9 +572,10 @@ function viewSettings() {
     </div>
     <div class="panel">
       <h2 style="margin-top:0">Dropbox-Abgleich</h2>
-      <p class="muted">Kommt im nächsten Schritt.</p>
+      <div id="dbx"></div>
     </div>
     <p class="small muted">Lernkarten ${APP_VERSION} · Lernverfahren FSRS-5</p>`;
+  drawDropbox();
   $('#exp').onclick = () => {
     const blob = new Blob([JSON.stringify(S.col)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -595,12 +597,85 @@ function viewSettings() {
   };
 }
 
+
+// ---------- Dropbox in den Einstellungen ----------
+const fmtTime = (t) => t ? new Date(t).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' }) : '–';
+function drawDropbox() {
+  const box = document.getElementById('dbx');
+  if (!box) return;
+  if (!Sync.isConfigured()) {
+    box.innerHTML = '<p class="muted">Der Dropbox-App-Schlüssel ist noch nicht eingetragen.</p>';
+    return;
+  }
+  if (!Sync.isConnected()) {
+    box.innerHTML = `<p>Verbinde die App mit deiner Dropbox, damit alle Geräte dieselben Karten und denselben Lernstand haben.
+      Die App sieht nur ihren eigenen Ordner <b>Apps/…/</b> in deiner Dropbox.</p>
+      <p class="small muted">Wichtig: Karten nur auf <b>einem</b> Gerät importieren. Die anderen Geräte bekommen sie über den Abgleich.</p>
+      <button class="primary" id="dbxLogin">Mit Dropbox verbinden</button>`;
+    $('#dbxLogin').onclick = () => Sync.login().catch((e) => toast(e.message));
+    return;
+  }
+  const st = Sync.status;
+  const phase = { idle: 'abgeglichen', syncing: 'gleiche ab …', offline: 'offline', error: 'Fehler', locked: 'auf anderem Gerät geöffnet', off: 'aus' }[st.phase] || st.phase;
+  box.innerHTML = `
+    <p>Status: <b>${phase}</b>${st.message ? ` – ${esc(st.message)}` : ''}<br>
+    <span class="muted small">Letzter Abgleich: ${fmtTime(st.last)} · Konto: <span id="dbxAcc">…</span></span></p>
+    <label for="devName">Name dieses Geräts (erscheint im Sperrhinweis auf anderen Geräten)</label>
+    <div class="row"><input type="text" id="devName" value="${esc(Sync.device.name)}" style="flex:1"><button id="devSave">Speichern</button></div>
+    <div class="row" style="margin-top:1rem"><button class="primary" id="dbxSync">Jetzt abgleichen</button><span class="spacer"></span><button class="danger" id="dbxOut">Trennen</button></div>`;
+  Sync.accountName().then((n) => { const el = document.getElementById('dbxAcc'); if (el) el.textContent = n || '–'; }).catch(() => {});
+  $('#devSave').onclick = async () => { await Sync.setDeviceName($('#devName').value); toast('Gerätename gespeichert'); };
+  $('#dbxSync').onclick = () => Sync.sync();
+  $('#dbxOut').onclick = async () => {
+    if (!confirm('Verbindung zur Dropbox trennen? Die Karten bleiben auf diesem Gerät erhalten.')) return;
+    await Sync.logout(); drawDropbox();
+  };
+}
+
+// ---------- Statusanzeige und Sperrhinweis ----------
+function drawSyncBadge(st) {
+  const el = document.getElementById('syncBadge');
+  if (!el) return;
+  const map = { idle: ['☁︎', 'Abgeglichen'], syncing: ['⟳', 'Gleiche ab …'], offline: ['☁︎̸', 'Offline'], error: ['⚠︎', 'Abgleich-Fehler'], locked: ['🔒', 'Auf anderem Gerät geöffnet'] };
+  const [sym, title] = map[st.phase] || ['', ''];
+  el.textContent = sym;
+  el.title = title + (st.message ? ': ' + st.message : '');
+  el.dataset.phase = st.phase;
+  el.hidden = !sym;
+}
+function drawLockOverlay(st) {
+  let ov = document.getElementById('lockOverlay');
+  if (st.phase !== 'locked') { if (ov) ov.remove(); return; }
+  if (!ov) { ov = document.createElement('div'); ov.id = 'lockOverlay'; document.body.appendChild(ov); }
+  const l = st.lock || {};
+  ov.innerHTML = `<div class="panel lock-box" role="dialog" aria-modal="true">
+    <h2 style="margin-top:0">🔒 Gerade auf „${esc(l.name || 'anderem Gerät')}“ geöffnet</h2>
+    <p>${st.takenOver ? 'Ein anderes Gerät hat übernommen.' : 'Lernkarten ist dort noch aktiv.'} Zuletzt aktiv: ${fmtTime(l.t)}.</p>
+    <p class="muted small">Schließ die App am besten dort. Wenn du hier trotzdem weitermachst, werden beide Stände zusammengeführt – es geht nichts verloren.</p>
+    <div class="row"><button class="primary" id="lockTake">Hier weitermachen</button><button id="lockRetry">Erneut prüfen</button></div>
+  </div>`;
+  ov.querySelector('#lockTake').onclick = () => Sync.takeOver();
+  ov.querySelector('#lockRetry').onclick = () => Sync.retry();
+}
+
 // ---------- Start ----------
 await S.load();
 window.addEventListener('hashchange', route);
 window.addEventListener('pagehide', () => S.flush());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') S.flush(); });
 route();
+
+Sync.onStatus((st) => {
+  drawSyncBadge(st);
+  drawLockOverlay(st);
+  if ((location.hash || '').startsWith('#/settings')) drawDropbox();
+});
+// Neue Daten von einem anderen Gerät: Ansicht neu zeichnen (nicht beim Bearbeiten oder Importieren)
+Sync.onRemoteData(() => {
+  const h = location.hash || '#/';
+  if (!/^#\/(card|new|import)/.test(h)) route();
+});
+Sync.init().catch((e) => console.warn(e));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service Worker:', e));

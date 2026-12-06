@@ -155,3 +155,14 @@ table.preview td { white-space: pre-wrap; }
   transition: transform .25s ease; z-index: 50; max-width: 90vw;
 }
 #toast.show { transform: translateX(-50%) translateY(0); }
+
+/* Abgleich */
+.sync-badge { color: var(--muted) !important; min-width: 1.2rem; text-align: center; }
+.sync-badge[data-phase="error"] { color: var(--again) !important; }
+.sync-badge[data-phase="syncing"] { animation: spin 1.2s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#lockOverlay {
+  position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 1rem;
+}
+.lock-box { max-width: 30rem; box-shadow: 0 10px 40px rgba(0,0,0,.2); }
