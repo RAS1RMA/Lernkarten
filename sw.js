@@ -1,6 +1,6 @@
 // Service Worker: App-Dateien zwischenspeichern, damit die App offline startet.
 // Bei jeder neuen Version VERSION erhöhen.
-const VERSION = 'lernkarten-v0.2.0';
+const VERSION = 'lernkarten-v0.2.1';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/text.js', 'js/fsrs.js', 'js/sheets.js', 'js/zip.js',
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' }) // beim Server nachfragen (304 wenn unverändert)
       .then((res) => {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(e.request, copy));
