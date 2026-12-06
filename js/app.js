@@ -1,12 +1,12 @@
 import * as S from './store.js';
 import { render, speechText, plain, esc, hasCloze, clozeNumbers, stripFormat, COLORS, splitExtra, sortKey } from './text.js';
-import { preview, formatIvl } from './fsrs.js';
+import { preview, formatIvl, DAY } from './fsrs.js';
 import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 import { exportCards } from './export.js';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -78,6 +78,50 @@ function deckItems(deck) {
   }
   return out;
 }
+// Lernstand einer Karte (nur die Richtungen, die der Stapel abfragt)
+const MATURE_DAYS = 21;
+const STATUS_LABEL = { new: 'Neu', learn: 'Lernphase', due: 'Fällig', young: 'Gelernt', mature: 'Gefestigt' };
+function cardItems(card, deck) {
+  const dir = deck.revDir || 'both';
+  return S.itemsOfCard(card).filter((it) => !it.del && !(card.type === 'reverse' && dir !== 'both' && it.v !== dir));
+}
+function cardStatus(card, deck, now = Date.now()) {
+  const its = cardItems(card, deck);
+  const end = S.nextDayStart(now);
+  const st = { items: its, hard: its.some((i) => (i.lapses || 0) >= 2 || (i.state !== 0 && i.d >= 8)) };
+  if (!its.length || its.every((i) => i.state === 0)) st.key = 'new';
+  else if (its.some((i) => i.state === 1 || i.state === 3)) st.key = 'learn';
+  else if (its.some((i) => i.state === 2 && i.due < end)) st.key = 'due';
+  else if (its.every((i) => i.state === 0 || i.s >= MATURE_DAYS)) st.key = 'mature';
+  else st.key = 'young';
+  const pending = its.filter((i) => i.state !== 0).map((i) => i.due);
+  st.next = pending.length ? Math.min(...pending) : 0;
+  return st;
+}
+const FILTERS = {
+  all: ['Alle Karten', () => true],
+  new: ['Neu (nicht gelernt)', (st) => st.key === 'new'],
+  learn: ['In Lernphase', (st) => st.key === 'learn'],
+  due: ['Heute fällig', (st) => st.key === 'due' || st.key === 'learn'],
+  hard: ['Schwierig', (st) => st.hard],
+  young: ['Gelernt (noch jung)', (st) => st.key === 'young'],
+  mature: ['Gefestigt (≥ 3 Wochen)', (st) => st.key === 'mature'],
+  started: ['Schon gelernt (alle)', (st) => st.key !== 'new'],
+};
+const nextText = (st, now = Date.now()) => {
+  if (!st.next) return '';
+  const ms = st.next - now;
+  return ms <= 0 ? 'jetzt' : 'in ' + formatIvl(ms);
+};
+// Gezielt lernen: Warteschlange aus Element-IDs
+let custom = null;
+function startCustom(deck, cards) {
+  const ids = cards.flatMap((c) => cardItems(c, deck)).map((i) => i.id);
+  if (!ids.length) { toast('Keine Karten ausgewählt'); return; }
+  custom = { deckId: deck.id, queue: ids, total: ids.length };
+  go(`#/learn/${deck.id}/gezielt`);
+}
+
 function counts(deck, now = Date.now()) {
   const end = S.nextDayStart(now);
   let learn = 0, due = 0, nw = 0;
@@ -119,11 +163,11 @@ let cleanup = null;
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
-  const [, page, id] = (location.hash || '#/').split('/');
+  const [, page, id, sub] = (location.hash || '#/').split('/');
   window.scrollTo(0, 0);
   try {
     if (page === 'deck') viewDeck(id);
-    else if (page === 'learn') viewLearn(id);
+    else if (page === 'learn') viewLearn(id, sub === 'gezielt' && custom?.deckId === id ? custom : null);
     else if (page === 'card') viewCard(id);
     else if (page === 'new') viewCard(null, id);
     else if (page === 'import') viewImport();
@@ -173,6 +217,7 @@ function viewDeck(id) {
       <a class="btn primary" href="#/learn/${d.id}">Lernen</a>
     </div>
     <p class="muted"><span class="c-new">${c.new} neu</span> · <span class="c-learn">${c.learn} lernen</span> · <span class="c-due">${c.due} fällig</span> · ${S.cardsOfDeck(d.id).length} Karten</p>
+    <div id="progress"></div>
 
     <details class="panel"><summary><b>Stapel-Einstellungen</b></summary>
       <label for="dName">Name</label><input type="text" id="dName" value="${esc(d.name)}">
@@ -202,10 +247,14 @@ function viewDeck(id) {
       <button id="selToggle">Auswählen</button><a class="btn" href="#/new/${d.id}">+ Karte</a></div>
     <div class="row" style="margin-bottom:.6rem;flex-wrap:nowrap">
       <input type="search" id="q" placeholder="Suchen …" style="flex:1;min-width:0">
-      <select id="sort" aria-label="Sortierung" style="width:auto;max-width:45%">
+      <select id="filter" aria-label="Filter" style="width:auto;max-width:35%">
+        ${Object.entries(FILTERS).map(([k, [label]]) => `<option value="${k}"${k === (sessionStorage.getItem('filter:' + d.id) || 'all') ? ' selected' : ''}>${label}</option>`).join('')}
+      </select>
+      <select id="sort" aria-label="Sortierung" style="width:auto;max-width:35%">
         ${Object.entries(SORTS).map(([k, [label]]) => `<option value="${k}"${k === sortOf(d.id) ? ' selected' : ''}>${label}</option>`).join('')}
       </select>
     </div>
+    <div class="row custom-bar" id="customBar" hidden><span id="customInfo" class="small muted"></span><span class="spacer"></span><button id="customGo">Diese lernen</button></div>
     <div class="panel sel-bar" id="selBar" hidden>
       <div class="row">
         <b id="selCount">0 ausgewählt</b><span class="spacer"></span>
@@ -215,6 +264,7 @@ function viewDeck(id) {
         <select id="selMoveTo" style="flex:1;min-width:10rem"><option value="">In Stapel verschieben …</option>
           ${S.liveDecks().filter((x) => x.id !== d.id).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
         <button id="selMove">Verschieben</button>
+        <button id="selLearn">Lernen</button>
         <button class="danger" id="selDel">Löschen</button>
       </div>
     </div>
@@ -225,22 +275,36 @@ function viewDeck(id) {
   let selecting = false;
   const selected = new Set();
   let shown = [];
+  const now0 = Date.now();
+  const status = new Map(all.map((k) => [k.id, cardStatus(k, d, now0)]));
+  {
+    const n = { new: 0, learn: 0, due: 0, young: 0, mature: 0 };
+    for (const st of status.values()) n[st.key]++;
+    const tot = all.length || 1;
+    $('#progress').innerHTML = all.length ? `<div class="prog-bar">${['mature', 'young', 'due', 'learn', 'new'].map((k) =>
+      n[k] ? `<span class="st-${k}" style="width:${(n[k] / tot) * 100}%" title="${STATUS_LABEL[k]}: ${n[k]}"></span>` : '').join('')}</div>
+      <p class="small prog-legend">${['new', 'learn', 'due', 'young', 'mature'].map((k) => `<span><i class="dot st-${k}"></i>${STATUS_LABEL[k]} ${n[k]}</span>`).join('')}</p>` : '';
+  }
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
-    shown = all.filter((k) => !q || (k.front + ' ' + k.back + ' ' + (k.tags || []).join(' ')).toLowerCase().includes(q));
+    const flt = FILTERS[$('#filter').value][1];
+    shown = all.filter((k) => flt(status.get(k.id)) && (!q || (k.front + ' ' + k.back + ' ' + (k.tags || []).join(' ')).toLowerCase().includes(q)));
     shown = SORTS[$('#sort').value][1](shown);
     list.classList.toggle('selecting', selecting);
     list.innerHTML = shown.slice(0, 500).map((k) => `<li data-id="${k.id}">
         ${selecting ? `<input type="checkbox" aria-label="Karte auswählen"${selected.has(k.id) ? ' checked' : ''}>` : ''}
         ${selecting ? `<span class="clip">${render(k.front)}</span>` : `<a href="#/card/${k.id}" class="clip">${render(k.front)}</a>`}
         <span class="clip muted">${render(splitExtra(k.back)[0])}</span>
-        <span class="small muted">${k.type !== 'basic' ? TYPE_LABEL[k.type] + '<br>' : ''}${fmtDate(k.created)}</span>
+        <span class="small muted">${(() => { const st = status.get(k.id); return `<span class="st-label st-${st.key}">${STATUS_LABEL[st.key]}${st.hard ? ' · schwierig' : ''}</span>${st.next ? ` <span title="nächste Wiederholung">${nextText(st)}</span>` : ''}<br>`; })()}${k.type !== 'basic' ? TYPE_LABEL[k.type] + ' · ' : ''}${fmtDate(k.created)}</span>
       </li>`).join('') + (shown.length > 500 ? `<li class="muted small">… ${shown.length - 500} weitere – Suche eingrenzen</li>` : '')
       + (!shown.length ? `<li class="muted">Keine Karten.</li>` : '');
     $('#selBar').hidden = !selecting;
     $('#selToggle').textContent = selecting ? 'Fertig' : 'Auswählen';
     $('#selCount').textContent = `${selected.size} ausgewählt`;
-    $('#selDel').disabled = $('#selMove').disabled = !selected.size;
+    $('#selDel').disabled = $('#selMove').disabled = $('#selLearn').disabled = !selected.size;
+    const filtered = $('#filter').value !== 'all' || q;
+    $('#customBar').hidden = selecting || !filtered || !shown.length;
+    $('#customInfo').textContent = `${shown.length} ${shown.length === 1 ? 'Karte' : 'Karten'} im Filter`;
   };
   list.onclick = (e) => {
     if (!selecting) return;
@@ -250,6 +314,9 @@ function viewDeck(id) {
     if (selected.has(id)) selected.delete(id); else selected.add(id);
     draw();
   };
+  $('#filter').onchange = () => { sessionStorage.setItem('filter:' + d.id, $('#filter').value); draw(); };
+  $('#customGo').onclick = () => startCustom(d, shown);
+  $('#selLearn').onclick = () => startCustom(d, shown.filter((k) => selected.has(k.id)));
   $('#selToggle').onclick = () => { selecting = !selecting; selected.clear(); draw(); };
   $('#selAll').onclick = () => { shown.slice(0, 500).forEach((k) => selected.add(k.id)); draw(); };
   $('#selNone').onclick = () => { selected.clear(); draw(); };
@@ -448,7 +515,7 @@ function viewCard(cardId, deckIdForNew) {
 }
 
 // ---------- Lernen ----------
-function viewLearn(deckId) {
+function viewLearn(deckId, cust = null) {
   const deck = S.col.decks[deckId];
   if (!deck || deck.del) return go('#/');
   let item = null, revealed = false, lastId = null;
@@ -476,7 +543,7 @@ function viewLearn(deckId) {
     const c = counts(deck);
     if (!item) {
       view.innerHTML = `<div class="panel empty"><h1>Geschafft! 🎉</h1>
-        <p class="muted">Für heute ist in „${esc(deck.name)}“ nichts mehr fällig.</p>
+        <p class="muted">${cust ? `Alle ${cust.total} ausgewählten Karten in „${esc(deck.name)}“ gelernt.` : `Für heute ist in „${esc(deck.name)}“ nichts mehr fällig.`}</p>
         <div class="row" style="justify-content:center"><a class="btn" href="#/">Zur Übersicht</a>
         ${undoStack.length ? '<button id="undo">Letzte Bewertung rückgängig</button>' : ''}</div></div>`;
       if (undoStack.length) $('#undo').onclick = undo;
@@ -490,9 +557,10 @@ function viewLearn(deckId) {
     view.innerHTML = `
       <div class="study">
         <div class="study-head">
-          <a href="#/" class="btn icon" aria-label="Zurück">←</a>
-          <b style="flex:1">${esc(deck.name)}</b>
-          <span class="counts"><span class="c-new">${c.new}</span><span class="c-learn">${c.learn}</span><span class="c-due">${c.due}</span></span>
+          <a href="${cust ? '#/deck/' + deck.id : '#/'}" class="btn icon" aria-label="Zurück">←</a>
+          <b style="flex:1">${esc(deck.name)}${cust ? ' <span class="small muted">· gezielt</span>' : ''}</b>
+          ${cust ? `<span class="counts"><span title="noch offen">${cust.queue.length}</span></span>`
+            : `<span class="counts"><span class="c-new">${c.new}</span><span class="c-learn">${c.learn}</span><span class="c-due">${c.due}</span></span>`}
           <button class="icon" id="undo" ${undoStack.length ? '' : 'disabled'} title="Rückgängig (Z)">↶</button>
           <a class="btn icon" href="#/card/${card.id}" title="Karte bearbeiten">✎</a>
         </div>
@@ -514,7 +582,12 @@ function viewLearn(deckId) {
   };
 
   const showNext = () => {
-    item = nextItem(deck, lastId);
+    if (cust) {
+      // gelöschte Karten überspringen
+      cust.queue = cust.queue.filter((id) => S.col.items[id] && !S.col.items[id].del && !S.col.cards[S.col.items[id].cardId]?.del);
+      const id = cust.queue.find((x) => x !== lastId) || cust.queue[0];
+      item = id ? S.col.items[id] : null;
+    } else item = nextItem(deck, lastId);
     revealed = false;
     draw();
     if (item && deck.autoSpeak) { const s = sides(item); speak(s.qSpeak, s.qLang); }
@@ -532,7 +605,12 @@ function viewLearn(deckId) {
     const res = preview(item, now)[g];
     Object.assign(S.col.items[item.id], res);
     const logId = S.logReview(item, g, before.state, now);
-    undoStack.push({ before, logId });
+    undoStack.push({ before, logId, queue: cust ? cust.queue.slice() : null });
+    if (cust) {
+      // „Nochmal“: nach ein paar anderen Karten wiederholen, sonst fertig
+      cust.queue = cust.queue.filter((x) => x !== item.id);
+      if (g === 1) cust.queue.splice(Math.min(3, cust.queue.length), 0, item.id);
+    }
     if (undoStack.length > 30) undoStack.shift();
     S.save();
     lastId = item.id;
@@ -542,6 +620,7 @@ function viewLearn(deckId) {
     const u = undoStack.pop();
     if (!u) return;
     S.col.items[u.before.id] = { ...u.before, mod: Date.now() };
+    if (cust && u.queue) cust.queue = u.queue;
     if (u.logId) S.undoLog(u.logId);
     S.save();
     item = S.col.items[u.before.id];

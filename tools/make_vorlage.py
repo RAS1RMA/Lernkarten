@@ -32,7 +32,9 @@ HEAD = ['Vorderseite', 'Rückseite', 'Stapel', 'Tags', 'Kartenart', 'Erstellt']
 ROWS = [
     # Vokabeln: Verb rot, Nomen blau (Vorschlag)
     [rich(('迷[まよ]う', ROT)), 'sich verirren', 'Japanisch – Vokabeln', 'vokabel verb', 'Umkehr'],
-    [rich(('時刻表[じこくひょう]', BLAU)), 'Fahrplan (Bus, Zug)', 'Japanisch – Vokabeln', 'vokabel nomen', 'Umkehr'],
+    # Beispielsatz nach einer Leerzeile: erscheint erst mit der Antwort (Satz blau, Übersetzung grau)
+    [rich(('時刻表[じこくひょう]', BLAU)), rich('Fahrplan (Bus, Zug)\n\n', ('バスの時刻表[じこくひょう]を見[み]ました。', BLAU), '\n',
+                                            ('Ich habe mir den Busfahrplan angesehen.', GRAU)), 'Japanisch – Vokabeln', 'vokabel nomen', 'Umkehr'],
     [rich(('見頃[みごろ]', BLAU)), rich('beste Zeit zum Ansehen', (' (z. B. Kirschblüte)', GRAU)), 'Japanisch – Vokabeln', 'vokabel nomen', 'Umkehr'],
     [rich(('混[こ]む', ROT)), rich('voll sein\n', ('nur für Orte und Verkehrsmittel', GRAU)), 'Japanisch – Vokabeln', 'vokabel verb', 'Umkehr'],
     [rich(('寄[よ]って', ROT), 'くる'), rich('herbeikommen, ', ('sich nähern', None, True)), 'Japanisch – Vokabeln', 'vokabel verb', 'Umkehr'],
@@ -56,7 +58,17 @@ ANLEITUNG = [
     (('Tags', None, True), ': Stichwörter, durch Leerzeichen getrennt (z. B. „vokabel verb“). Zum Suchen in der App.'),
     (('Kartenart', None, True), ': „Normal“ = nur Vorderseite → Rückseite. „Umkehr“ = beide Richtungen. „Lücke“ = Lückentext.'),
     (('Erstellt', None, True), ': Datum (z. B. 26.11.2026), wann die Vokabel dazukam. Leer = Importtag. Für die Sortierung „Neueste zuerst“.'),
-    ('Rückseite: Alles nach einer Leerzeile ist Zusatzinfo (z. B. Beispielsätze) und erscheint erst mit der Antwort – auch bei Umkehrkarten.',),
+    ('',),
+    (('Beispielsätze und Zusatzinfo – erst in der Antwort', None, True),),
+    ('In der Rückseiten-Zelle zuerst die Bedeutung, dann eine ', ('Leerzeile', None, True),
+     ', dann Beispielsätze oder Notizen. Alles nach der Leerzeile wird beim Lernen erst mit der Antwort angezeigt – '
+     'in beiden Richtungen. So verrät ein japanischer Satz bei Deutsch → Japanisch nicht die Lösung.'),
+    ('Beispiel (siehe Zeile 時刻表 im Blatt „Karten“):',),
+    ('    Fahrplan (Bus, Zug)',),
+    ('    ← Leerzeile',),
+    ('    ', ('バスの時刻表[じこくひょう]を見[み]ました。', BLAU), '   ← Satz blau'),
+    ('    ', ('Ich habe mir den Busfahrplan angesehen.', GRAU), '   ← Übersetzung grau'),
+    ('Mehrere Sätze: jeweils wieder durch eine Leerzeile trennen. Vorschlag: Sätze ', ('blau', BLAU), ', Übersetzung ', ('grau', GRAU), '.'),
     ('',),
     (('Furigana', None, True),),
     ('Lesung in eckigen Klammern direkt hinter die Kanji: 日本語[にほんご]. Bei Wörtern mit Kana-Endung nur hinter die Kanji: 迷[まよ]う, 独[ひと]り言[ごと].',),

@@ -81,6 +81,14 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   <p>🔊 liest die Karte vor (Sprache in den Stapel-Einstellungen wählen, dort auch „Automatisch vorlesen“).
     ✎ bearbeitet die aktuelle Karte, ↶ macht die letzte Bewertung rückgängig.</p>
   <p class="muted small">Tastatur: Leertaste = Antwort zeigen bzw. „Gut“, 1–4 = Bewertung, Z = rückgängig, V = vorlesen.</p>
+  <p><b>Lernfortschritt</b>: Im Stapel zeigt ein Balken, wie viele Karten <span class="c-new">neu</span>, in der
+    <span class="c-learn">Lernphase</span>, <span style="color:var(--hard)">fällig</span>, gelernt oder <b>gefestigt</b>
+    (Gedächtnis hält mindestens 3 Wochen) sind. In der Kartenliste steht bei jeder Karte ihr Stand und wann sie wiederkommt.
+    „Schwierig“ heißt: schon mehrmals vergessen.</p>
+  <p><b>Gezielt lernen</b>: In der Kartenliste über das Filter-Menü (z. B. „Neu (nicht gelernt)“ oder „Schwierig“) oder die Suche
+    Karten eingrenzen und „Diese lernen“ tippen – oder mit „Auswählen“ einzelne Karten markieren und „Lernen“.
+    Diese Karten kommen dann sofort dran, unabhängig vom Tageslimit und vom Fälligkeitsdatum. Die Bewertungen zählen normal
+    für den Lernplan; „Nochmal“ bringt die Karte ein paar Karten später erneut.</p>
 </details>
 
 <details class="panel"><summary><b>5. Mehrere Geräte (Dropbox)</b></summary>
