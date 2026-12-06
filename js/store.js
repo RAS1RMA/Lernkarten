@@ -130,9 +130,9 @@ function syncItems(card) {
   }
 }
 
-export function createCard({ deckId, front, back = '', type = 'basic', tags = [] }) {
+export function createCard({ deckId, front, back = '', type = 'basic', tags = [], created }) {
   const now = Date.now();
-  const c = { id: uid(), deckId, front, back, type, tags, created: now, mod: now };
+  const c = { id: uid(), deckId, front, back, type, tags, created: created || now, mod: now };
   col.cards[c.id] = c;
   syncItems(c);
   save();

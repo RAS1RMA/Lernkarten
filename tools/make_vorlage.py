@@ -28,7 +28,7 @@ def rich(*parts):
     return out
 
 
-HEAD = ['Vorderseite', 'Rückseite', 'Stapel', 'Tags', 'Kartenart']
+HEAD = ['Vorderseite', 'Rückseite', 'Stapel', 'Tags', 'Kartenart', 'Erstellt']
 ROWS = [
     # Vokabeln: Verb rot, Nomen blau (Vorschlag)
     [rich(('迷[まよ]う', ROT)), 'sich verirren', 'Japanisch – Vokabeln', 'vokabel verb', 'Umkehr'],
@@ -55,6 +55,8 @@ ANLEITUNG = [
     (('Stapel', None, True), ': Name des Stapels. Gibt es ihn noch nicht, wird er angelegt. Leer = Stapel wird beim Import gewählt.'),
     (('Tags', None, True), ': Stichwörter, durch Leerzeichen getrennt (z. B. „vokabel verb“). Zum Suchen in der App.'),
     (('Kartenart', None, True), ': „Normal“ = nur Vorderseite → Rückseite. „Umkehr“ = beide Richtungen. „Lücke“ = Lückentext.'),
+    (('Erstellt', None, True), ': Datum (z. B. 26.11.2026), wann die Vokabel dazukam. Leer = Importtag. Für die Sortierung „Neueste zuerst“.'),
+    ('Rückseite: Alles nach einer Leerzeile ist Zusatzinfo (z. B. Beispielsätze) und erscheint erst mit der Antwort – auch bei Umkehrkarten.',),
     ('',),
     (('Furigana', None, True),),
     ('Lesung in eckigen Klammern direkt hinter die Kanji: 日本語[にほんご]. Bei Wörtern mit Kana-Endung nur hinter die Kanji: 迷[まよ]う, 独[ひと]り言[ごと].',),
@@ -83,18 +85,18 @@ def main():
     ws.title = 'Karten'
     ws.append(HEAD)
     for row in ROWS:
-        ws.append(row)
+        ws.append(row + ['07.12.2026'])
     head_fill = PatternFill('solid', fgColor='2F6F5E')
     for c in ws[1]:
         c.font = Font(bold=True, color='FFFFFF', size=SIZE)
         c.fill = head_fill
         c.alignment = Alignment(vertical='center')
-    for row in ws.iter_rows(min_row=2, max_row=500, max_col=5):
+    for row in ws.iter_rows(min_row=2, max_row=500, max_col=6):
         for c in row:
             c.alignment = Alignment(wrap_text=True, vertical='top')
             if not isinstance(c.value, CellRichText):
                 c.font = Font(size=SIZE)
-    for col, width in zip('ABCDE', (34, 38, 24, 20, 12)):
+    for col, width in zip('ABCDEF', (34, 38, 24, 20, 12, 12)):
         ws.column_dimensions[col].width = width
     ws.row_dimensions[1].height = 22
     ws.freeze_panes = 'A2'

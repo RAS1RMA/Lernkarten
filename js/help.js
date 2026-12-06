@@ -36,7 +36,7 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
     Farben: rot, orange, gelb, grün, blau, lila, grau – im hellen und dunklen Modus gut lesbar.</p>
   <h3>Furigana (Lesehilfe über Kanji)</h3>
   <p>Lesung in eckigen Klammern direkt hinter die Kanji schreiben: <code>日本語[にほんご]</code> →
-    <ruby>日本語<rt>にほんご</rt></ruby>. Gehören Kana zum Wort, ein Leerzeichen davor: <code> お茶[おちゃ]</code>.
+    <ruby>日本語<rt>にほんご</rt></ruby>. Mitten im Text kann die Lesung auch für ein ganzes Wort gelten – dann ein Leerzeichen davor: <code>… お茶[おちゃ]</code>.
     In den Stapel-Einstellungen lässt sich wählen, ob Furigana immer, erst mit der Antwort oder nie angezeigt werden.</p>
 </details>
 
@@ -49,6 +49,7 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
     <tr><td>Rückseite</td><td>Antwort (bei Lückentext: Zusatzinfo).</td></tr>
     <tr><td>Stapel</td><td>Name des Stapels; fehlt er, wird ein Stapel angelegt.</td></tr>
     <tr><td>Tags</td><td>Stichwörter, durch Leerzeichen oder Komma getrennt.</td></tr>
+    <tr><td>Erstellt</td><td>Datum, z. B. 26.11.2026. Fehlt es, gilt der Importtag. Für „Neueste zuerst“.</td></tr>
     <tr><td>Kartenart</td><td><code>Umkehr</code> oder <code>beide</code> = beide Richtungen, <code>Lücke</code> = Lückentext, leer = normal.</td></tr>
   </table></div>
   <p><a href="testdaten/beispiel.xlsx" download>Beispieltabelle (.xlsx)</a> ·

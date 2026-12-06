@@ -24,10 +24,11 @@ function renderCloze(html, n, reveal) {
 
 // ---------- Furigana ----------
 // 日本語[にほんご] → Lesung über den Kanji direkt vor der Klammer.
-// Anki-Form mit Leerzeichen davor: " お茶[おちゃ]" → ganzes Wort bis zum Leerzeichen.
+// Mit Leerzeichen davor: "… お茶[おちゃ]" → ganzes Wort bis zum Leerzeichen (nur nach echtem Leerzeichen,
+// nicht am Textanfang – dort gilt die Lesung nur für die Kanji: お辞儀[じぎ]).
 const KANJI = '\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF々〆ヶ';
 const HAS_KANJI = new RegExp(`[${KANJI}]`);
-const FURI_SPACE_RE = /(^|[ 　\n])([^\s<>\[\]]+)\[([^\[\]<>\n]+)\]/g;
+const FURI_SPACE_RE = /([ 　])([^\s<>\[\]]+)\[([^\[\]<>\n]+)\]/g;
 const FURI_KANJI_RE = new RegExp(`([${KANJI}]+)\\[([^\\[\\]<>\\n]+)\\]`, 'g');
 
 // Kanji gefärbt/fett, Lesung danach: <span …>日本</span>[にほん] → Lesung trotzdem über die Kanji
@@ -36,7 +37,7 @@ const FURI_TAG_RE = new RegExp(`([${KANJI}]+)((?:</span>|</b>)+)\\[([^\\[\\]<>\\
 function renderFurigana(html) {
   html = html.replace(FURI_TAG_RE, (_, base, tags, reading) => `<ruby>${base}<rt>${reading}</rt></ruby>${tags}`);
   html = html.replace(FURI_SPACE_RE, (m, pre, base, reading) =>
-    HAS_KANJI.test(base) ? `${pre === ' ' ? '' : pre}<ruby>${base}<rt>${reading}</rt></ruby>` : m);
+    HAS_KANJI.test(base) ? `<ruby>${base}<rt>${reading}</rt></ruby>` : m);
   return html.replace(FURI_KANJI_RE, (_, base, reading) => `<ruby>${base}<rt>${reading}</rt></ruby>`);
 }
 
@@ -78,6 +79,15 @@ export function speechText(text, opts = {}) {
 export function splitExtra(text) {
   const parts = String(text || '').split(/\n[ \t]*\n/);
   return [parts[0].trim(), parts.slice(1).join('\n\n').trim()];
+}
+
+// Sortierschlüssel: Furigana-Lesung statt Kanji (迷[まよ]う → まよう), ohne Markierungen
+export function sortKey(text) {
+  let t = stripFormat(String(text || '')).split('\n')[0];
+  t = t.replace(CLOZE_RE, (_, n, answer) => answer);
+  t = t.replace(FURI_SPACE_RE, (m, pre, base, reading) => (HAS_KANJI.test(base) ? pre + reading : m));
+  t = t.replace(FURI_KANJI_RE, (_, base, reading) => reading);
+  return t.trim().toLocaleLowerCase();
 }
 
 // Klartext für Listen und Duplikatsuche

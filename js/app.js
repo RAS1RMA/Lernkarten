@@ -1,11 +1,11 @@
 import * as S from './store.js';
-import { render, speechText, plain, esc, hasCloze, clozeNumbers, stripFormat, COLORS, splitExtra } from './text.js';
+import { render, speechText, plain, esc, hasCloze, clozeNumbers, stripFormat, COLORS, splitExtra, sortKey } from './text.js';
 import { preview, formatIvl } from './fsrs.js';
 import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 
-export const APP_VERSION = '0.4.2';
+export const APP_VERSION = '0.5.2';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -168,23 +168,81 @@ function viewDeck(id) {
       <div class="row" style="margin-top:1rem"><button class="primary" id="dSave">Speichern</button><span class="spacer"></span><button class="danger" id="dDel">Stapel löschen</button></div>
     </details>
 
-    <div class="row"><h2>Karten</h2><span class="spacer"></span><a class="btn" href="#/new/${d.id}">+ Karte</a></div>
-    <input type="search" id="q" placeholder="Suchen …" style="margin-bottom:.6rem">
+    <div class="row"><h2>Karten</h2><span class="spacer"></span>
+      <button id="selToggle">Auswählen</button><a class="btn" href="#/new/${d.id}">+ Karte</a></div>
+    <div class="row" style="margin-bottom:.6rem;flex-wrap:nowrap">
+      <input type="search" id="q" placeholder="Suchen …" style="flex:1;min-width:0">
+      <select id="sort" aria-label="Sortierung" style="width:auto;max-width:45%">
+        ${Object.entries(SORTS).map(([k, [label]]) => `<option value="${k}"${k === sortOf(d.id) ? ' selected' : ''}>${label}</option>`).join('')}
+      </select>
+    </div>
+    <div class="panel sel-bar" id="selBar" hidden>
+      <div class="row">
+        <b id="selCount">0 ausgewählt</b><span class="spacer"></span>
+        <button id="selAll">Alle angezeigten</button><button id="selNone">Keine</button>
+      </div>
+      <div class="row" style="margin-top:.6rem">
+        <select id="selMoveTo" style="flex:1;min-width:10rem"><option value="">In Stapel verschieben …</option>
+          ${S.liveDecks().filter((x) => x.id !== d.id).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+        <button id="selMove">Verschieben</button>
+        <button class="danger" id="selDel">Löschen</button>
+      </div>
+    </div>
     <ul class="cards" id="cardList"></ul>
   `;
   const list = $('#cardList');
   const all = S.cardsOfDeck(d.id);
+  let selecting = false;
+  const selected = new Set();
+  let shown = [];
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
-    const shown = all.filter((k) => !q || (k.front + ' ' + k.back + ' ' + (k.tags || []).join(' ')).toLowerCase().includes(q));
-    list.innerHTML = shown.slice(0, 500).map((k) => `<li>
-        <a href="#/card/${k.id}" class="clip">${render(k.front)}</a>
-        <span class="clip muted">${render(k.back)}</span>
-        <span class="small muted">${k.type !== 'basic' ? TYPE_LABEL[k.type] : ''}</span>
+    shown = all.filter((k) => !q || (k.front + ' ' + k.back + ' ' + (k.tags || []).join(' ')).toLowerCase().includes(q));
+    shown = SORTS[$('#sort').value][1](shown);
+    list.classList.toggle('selecting', selecting);
+    list.innerHTML = shown.slice(0, 500).map((k) => `<li data-id="${k.id}">
+        ${selecting ? `<input type="checkbox" aria-label="Karte auswählen"${selected.has(k.id) ? ' checked' : ''}>` : ''}
+        ${selecting ? `<span class="clip">${render(k.front)}</span>` : `<a href="#/card/${k.id}" class="clip">${render(k.front)}</a>`}
+        <span class="clip muted">${render(splitExtra(k.back)[0])}</span>
+        <span class="small muted">${k.type !== 'basic' ? TYPE_LABEL[k.type] + '<br>' : ''}${fmtDate(k.created)}</span>
       </li>`).join('') + (shown.length > 500 ? `<li class="muted small">… ${shown.length - 500} weitere – Suche eingrenzen</li>` : '')
       + (!shown.length ? `<li class="muted">Keine Karten.</li>` : '');
+    $('#selBar').hidden = !selecting;
+    $('#selToggle').textContent = selecting ? 'Fertig' : 'Auswählen';
+    $('#selCount').textContent = `${selected.size} ausgewählt`;
+    $('#selDel').disabled = $('#selMove').disabled = !selected.size;
+  };
+  list.onclick = (e) => {
+    if (!selecting) return;
+    const li = e.target.closest('li[data-id]');
+    if (!li) return;
+    const id = li.dataset.id;
+    if (selected.has(id)) selected.delete(id); else selected.add(id);
+    draw();
+  };
+  $('#selToggle').onclick = () => { selecting = !selecting; selected.clear(); draw(); };
+  $('#selAll').onclick = () => { shown.slice(0, 500).forEach((k) => selected.add(k.id)); draw(); };
+  $('#selNone').onclick = () => { selected.clear(); draw(); };
+  $('#selDel').onclick = () => {
+    const n = selected.size;
+    if (!n || !confirm(`${n} ${n === 1 ? 'Karte' : 'Karten'} samt Lernstand löschen?`)) return;
+    for (const id of selected) S.deleteCard(S.col.cards[id]);
+    selected.clear();
+    toast(`${n} ${n === 1 ? 'Karte' : 'Karten'} gelöscht`);
+    viewDeck(id);
+  };
+  $('#selMove').onclick = () => {
+    const target = $('#selMoveTo').value;
+    const n = selected.size;
+    if (!n) return;
+    if (!target) { toast('Bitte zuerst den Ziel-Stapel wählen'); return; }
+    for (const id of selected) S.updateCard(S.col.cards[id], { deckId: target });
+    selected.clear();
+    toast(`${n} ${n === 1 ? 'Karte' : 'Karten'} verschoben nach „${S.col.decks[target].name}“`);
+    viewDeck(id);
   };
   $('#q').oninput = draw;
+  $('#sort').onchange = () => { localStorage.setItem('sort:' + d.id, $('#sort').value); draw(); };
   draw();
   $('#dSave').onclick = () => {
     S.updateDeck(d, {
@@ -200,6 +258,49 @@ function viewDeck(id) {
     if (confirm(`Stapel „${d.name}“ mit ${all.length} Karten löschen?`)) { S.deleteDeck(d); toast('Stapel gelöscht'); go('#/'); }
   };
 }
+
+// ---------- Datum ----------
+const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
+function cardInfo(card) {
+  const its = S.itemsOfCard(card);
+  const reps = its.reduce((n, i) => n + (i.reps || 0), 0);
+  const learned = its.filter((i) => i.state !== 0);
+  const next = learned.length ? Math.min(...learned.map((i) => i.due)) : 0;
+  return `<p class="small muted" style="margin-top:1rem">Erstellt: ${fmtDate(card.created)} · Geändert: ${fmtDate(card.mod)} ·
+    Wiederholungen: ${reps} · ${next ? 'Nächste: ' + fmtDate(next) : 'noch nicht gelernt'}</p>`;
+}
+// Datum aus Tabelle: 26.11.2026, 26.11.26, 2026-11-26 oder Excel-Seriennummer
+function parseDate(v) {
+  const s = stripFormat(String(v || '')).trim();
+  let m = s.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{2,4})/);
+  if (m) { const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]); return new Date(y, m[2] - 1, m[1], 12).getTime(); }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return new Date(m[1], m[2] - 1, m[3], 12).getTime();
+  const n = Number(s.replace(',', '.'));
+  if (n > 20000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000 + 12 * 3600000).getTime();
+  return null;
+}
+
+// ---------- Sortierung der Kartenliste (pro Stapel auf diesem Gerät gemerkt) ----------
+const collator = new Intl.Collator(['ja', 'de'], { sensitivity: 'base', numeric: true });
+const byKey = (fn) => (list) => list.map((c) => [fn(c), c]).sort((a, b) => collator.compare(a[0], b[0])).map((x) => x[1]);
+const nextDue = (c) => {
+  const its = S.itemsOfCard(c).filter((i) => i.state !== 0);
+  return its.length ? Math.min(...its.map((i) => i.due)) : Infinity;
+};
+const SORTS = {
+  old: ['Älteste zuerst', (l) => [...l].sort((a, b) => a.created - b.created)],
+  new: ['Neueste zuerst', (l) => [...l].sort((a, b) => b.created - a.created)],
+  front: ['Vorderseite A–Z', byKey((c) => sortKey(c.front))],
+  frontDesc: ['Vorderseite Z–A', (l) => byKey((c) => sortKey(c.front))(l).reverse()],
+  back: ['Rückseite A–Z', byKey((c) => sortKey(c.back))],
+  due: ['Nächste Wiederholung', (l) => [...l].sort((a, b) => nextDue(a) - nextDue(b))],
+  hard: ['Schwierigste zuerst', (l) => [...l].sort((a, b) => {
+    const score = (c) => S.itemsOfCard(c).reduce((s, i) => s + (i.lapses || 0) * 10 + (i.d || 0), 0);
+    return score(b) - score(a);
+  })],
+};
+const sortOf = (deckId) => (SORTS[localStorage.getItem('sort:' + deckId)] ? localStorage.getItem('sort:' + deckId) : 'old');
 
 // ---------- Karte bearbeiten ----------
 function viewCard(cardId, deckIdForNew) {
@@ -229,6 +330,7 @@ function viewCard(cardId, deckIdForNew) {
       <p class="small muted">Furigana: <code>日本語[にほんご]</code> · Lückentext: <code>{{c1::Antwort}}</code> oder <code>{{c1::Antwort::Hinweis}}</code> · Farbe: <code>{rot:Text}</code> · Fett: <code>**Text**</code></p>
       <h2>Vorschau</h2>
       <div class="study-card" id="prev" style="font-size:1.2rem;min-height:6rem"></div>
+      ${card ? cardInfo(card) : ''}
       <div class="row" style="margin-top:1rem">
         <button class="primary" id="cSave">${card ? 'Speichern' : 'Hinzufügen'}</button>
         ${card ? '' : '<button id="cSaveNext">Hinzufügen + nächste</button>'}
@@ -433,13 +535,14 @@ function viewLearn(deckId) {
 }
 
 // ---------- Import ----------
-const ROLES = [['', '– ignorieren –'], ['front', 'Vorderseite'], ['back', 'Rückseite'], ['deck', 'Stapel'], ['tags', 'Tags'], ['type', 'Kartenart']];
+const ROLES = [['', '– ignorieren –'], ['front', 'Vorderseite'], ['back', 'Rückseite'], ['deck', 'Stapel'], ['tags', 'Tags'], ['type', 'Kartenart'], ['created', 'Erstellt am']];
 const GUESS = [
   ['front', /^(vorder|front|frage|question|begriff|wort|kanji|ausdruck|term|text)/i],
   ['back', /^(rück|ruck|back|antwort|answer|bedeutung|übersetzung|uebersetzung|meaning|definition|lösung|zusatz)/i],
   ['deck', /^(stapel|deck|kategorie|lektion|thema)/i],
   ['tags', /^(tag|schlagw|stichw)/i],
   ['type', /^(typ|type|kartenart|art)$/i],
+  ['created', /^(erstellt|erstmals|aufgenommen|datum|created|date)/i],
 ];
 function parseType(v) {
   const s = String(v || '').trim().toLowerCase();
@@ -548,7 +651,7 @@ function drawImport() {
 function runImport() {
   const rows = importRows();
   const col = (role) => imp.roles.indexOf(role);
-  const iF = col('front'), iB = col('back'), iD = col('deck'), iT = col('tags'), iK = col('type');
+  const iF = col('front'), iB = col('back'), iD = col('deck'), iT = col('tags'), iK = col('type'), iC = col('created');
   let fallbackDeck = imp.deck !== '__new' ? S.col.decks[imp.deck] : null;
   const getFallback = () => {
     if (!fallbackDeck) fallbackDeck = S.deckByName(imp.newDeck || 'Import') || S.createDeck(imp.newDeck || 'Import');
@@ -576,8 +679,12 @@ function runImport() {
     const firstLine = front.split('\n')[0];
     const existing = index.get(key) || (firstLine !== front ? index.get(deck.id + '|' + plain(firstLine).toLowerCase()) : null);
     if (existing && imp.dup === 'skip') { skipped++; continue; }
-    if (existing && imp.dup === 'update') { S.updateCard(existing, { front, back, type, tags: tags.length ? tags : existing.tags }); index.set(key, existing); updated++; continue; }
-    const c = S.createCard({ deckId: deck.id, front, back, type, tags });
+    const created = iC >= 0 ? parseDate(r[iC]) : null;
+    if (existing && imp.dup === 'update') {
+      S.updateCard(existing, { front, back, type, tags: tags.length ? tags : existing.tags, ...(created ? { created } : {}) });
+      index.set(key, existing); updated++; continue;
+    }
+    const c = S.createCard({ deckId: deck.id, front, back, type, tags, created });
     index.set(key, c);
     added++;
   }
@@ -710,5 +817,19 @@ Sync.onRemoteData(() => {
 Sync.init().catch((e) => console.warn(e));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('Service Worker:', e));
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // Beim Zurückkehren in die App nach Updates schauen
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch((e) => console.warn('Service Worker:', e));
+  // Neue Version wurde installiert → Hinweis zum Neuladen
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || document.getElementById('updateBar')) return;
+    const bar = document.createElement('button');
+    bar.id = 'updateBar';
+    bar.className = 'update-bar primary';
+    bar.textContent = 'Neue Version verfügbar – tippen zum Aktualisieren';
+    bar.onclick = async () => { await S.flush(); location.reload(); };
+    document.body.appendChild(bar);
+  });
 }
