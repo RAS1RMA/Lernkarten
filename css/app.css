@@ -110,7 +110,7 @@ textarea { min-height: 6rem; resize: vertical; }
 .cards { list-style: none; padding: 0; margin: 0; }
 .cards li {
   border-bottom: 1px solid var(--line); padding: .6rem .2rem;
-  display: grid; grid-template-columns: 1fr 1fr auto; gap: .8rem; align-items: start;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 9.5rem; gap: .8rem; align-items: start;
 }
 .cards li a { color: var(--text); text-decoration: none; }
 .cards .clip { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -175,3 +175,17 @@ table.preview td { white-space: pre-wrap; }
 .help li { margin: .25rem 0; }
 .help code { background: var(--accent-soft); padding: 0 .3rem; border-radius: 4px; }
 @media (max-width: 420px) { .topbar nav { gap: .7rem; font-size: .95rem; } }
+
+/* Textfarben (hell / dunkel gut lesbar) */
+.fc-rot { color: #c0392b; } .fc-orange { color: #c25e00; } .fc-gelb { color: #a07800; }
+.fc-grün { color: #1e8449; } .fc-blau { color: #1f5fbf; } .fc-lila { color: #7d3c98; } .fc-grau { color: #707070; }
+@media (prefers-color-scheme: dark) {
+  .fc-rot { color: #ff7b6b; } .fc-orange { color: #ffa25c; } .fc-gelb { color: #f4d03f; }
+  .fc-grün { color: #5fd38d; } .fc-blau { color: #7fb2ff; } .fc-lila { color: #c79bff; } .fc-grau { color: #a0a0a0; }
+}
+.fmt-bar { display: flex; gap: .3rem; flex-wrap: wrap; margin: .3rem 0; }
+.fmt-bar button { min-height: 32px; padding: .2rem .6rem; font-size: .85rem; }
+.fmt-bar .swatch { width: 32px; padding: 0; }
+.fmt-bar .swatch::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
+@media (max-width: 560px) { .cards li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .cards li > :nth-child(3) { display: none; } }
+[class^="fc-"] .cloze { color: inherit; }

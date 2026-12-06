@@ -1,11 +1,11 @@
 import * as S from './store.js';
-import { render, speechText, plain, esc, hasCloze, clozeNumbers } from './text.js';
+import { render, speechText, plain, esc, hasCloze, clozeNumbers, stripFormat, COLORS } from './text.js';
 import { preview, formatIvl } from './fsrs.js';
 import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -217,12 +217,16 @@ function viewCard(cardId, deckIdForNew) {
       </div>
       <div class="row" style="align-items:end"><label for="cFront" id="lFront" style="flex:1">Vorderseite</label>
         <button class="icon" id="clozeBtn" type="button" title="Markierten Text zur Lücke machen">[…] Lücke</button></div>
+      <div class="fmt-bar" id="fmtBar" aria-label="Formatierung">
+        <button type="button" data-fmt="bold" title="Fett"><b>F</b></button>
+        ${COLORS.map((c) => `<button type="button" class="swatch fc-${c}" data-fmt="${c}" title="${c}" aria-label="Farbe ${c}"></button>`).join('')}
+      </div>
       <textarea id="cFront">${esc(card ? card.front : '')}</textarea>
       <label for="cBack" id="lBack">Rückseite</label>
       <textarea id="cBack">${esc(card ? card.back : '')}</textarea>
       <label for="cTags">Tags (durch Leerzeichen getrennt)</label>
       <input type="text" id="cTags" value="${esc(card ? (card.tags || []).join(' ') : '')}">
-      <p class="small muted">Furigana: <code>日本語[にほんご]</code> · Lückentext: <code>{{c1::Antwort}}</code> oder <code>{{c1::Antwort::Hinweis}}</code></p>
+      <p class="small muted">Furigana: <code>日本語[にほんご]</code> · Lückentext: <code>{{c1::Antwort}}</code> oder <code>{{c1::Antwort::Hinweis}}</code> · Farbe: <code>{rot:Text}</code> · Fett: <code>**Text**</code></p>
       <h2>Vorschau</h2>
       <div class="study-card" id="prev" style="font-size:1.2rem;min-height:6rem"></div>
       <div class="row" style="margin-top:1rem">
@@ -252,6 +256,25 @@ function viewCard(cardId, deckIdForNew) {
   $('#cFront').oninput = drawPreview;
   $('#cBack').oninput = drawPreview;
   updateLabels();
+
+  // Formatierung auf die Markierung im zuletzt benutzten Feld anwenden
+  let lastTa = $('#cFront');
+  $('#cFront').onfocus = () => { lastTa = $('#cFront'); };
+  $('#cBack').onfocus = () => { lastTa = $('#cBack'); };
+  $$('#fmtBar button').forEach((b) => {
+    b.onmousedown = (e) => e.preventDefault(); // Markierung nicht verlieren
+    b.onclick = () => {
+      const ta = lastTa;
+      const { selectionStart: a, selectionEnd: z, value } = ta;
+      const sel = value.slice(a, z) || 'Text';
+      const f = b.dataset.fmt;
+      const wrapped = f === 'bold' ? `**${sel}**` : `{${f}:${sel}}`;
+      ta.value = value.slice(0, a) + wrapped + value.slice(z);
+      ta.focus();
+      ta.setSelectionRange(a, a + wrapped.length);
+      drawPreview();
+    };
+  });
 
   $('#clozeBtn').onclick = () => {
     const ta = $('#cFront');
@@ -449,7 +472,7 @@ function viewImport() {
 function guessRoles() {
   const rows = imp.sheets[imp.sheet].rows;
   const width = rows[0]?.length || 0;
-  const head = rows[0] || [];
+  const head = (rows[0] || []).map(stripFormat);
   const roles = Array(width).fill('');
   let anyHeader = false;
   head.forEach((h, i) => {
@@ -468,7 +491,7 @@ function drawImport() {
   const sheet = imp.sheets[imp.sheet];
   const rows = importRows();
   const width = sheet.rows[0]?.length || 0;
-  const head = imp.header ? sheet.rows[0] : Array.from({ length: width }, (_, i) => `Spalte ${i + 1}`);
+  const head = imp.header ? sheet.rows[0].map(stripFormat) : Array.from({ length: width }, (_, i) => `Spalte ${i + 1}`);
   const decks = S.liveDecks();
   const hasDeckCol = imp.roles.includes('deck');
   const hasTypeCol = imp.roles.includes('type');
@@ -497,7 +520,7 @@ function drawImport() {
     <div class="table-wrap"><table class="preview">
       <thead><tr>${head.map((h, i) => `<th><div class="small muted">${esc(h)}</div>
         <select data-col="${i}">${ROLES.map(([v, l]) => `<option value="${v}"${imp.roles[i] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></th>`).join('')}</tr></thead>
-      <tbody>${rows.slice(0, 8).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${rows.slice(0, 8).map((r) => `<tr>${r.map((c) => `<td>${render(c)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>
     <p class="muted small">${rows.length} Zeilen${rows.length > 8 ? ', Vorschau zeigt die ersten 8' : ''}.</p>
     <div class="row"><button class="primary" id="iGo" ${imp.roles.includes('front') ? '' : 'disabled'}>${rows.length} Karten importieren</button>
@@ -536,13 +559,13 @@ function runImport() {
     const front = (r[iF] || '').trim();
     if (!front) { skipped++; continue; }
     const back = iB >= 0 ? (r[iB] || '').trim() : '';
-    const deckName = iD >= 0 ? (r[iD] || '').trim() : '';
+    const deckName = iD >= 0 ? stripFormat(r[iD] || '').trim() : '';
     const deck = deckName ? (S.deckByName(deckName) || S.createDeck(deckName)) : getFallback();
     touchedDecks.add(deck.id);
-    let type = iK >= 0 ? parseType(r[iK]) : null;
+    let type = iK >= 0 ? parseType(stripFormat(r[iK] || '')) : null;
     if (!type) type = imp.defType === 'auto' ? (hasCloze(front) ? 'cloze' : 'basic') : imp.defType;
     if (type === 'cloze' && !hasCloze(front)) type = 'basic';
-    const tags = iT >= 0 ? (r[iT] || '').split(/[\s,;]+/).filter(Boolean) : [];
+    const tags = iT >= 0 ? stripFormat(r[iT] || '').split(/[\s,;]+/).filter(Boolean) : [];
     const key = deck.id + '|' + plain(front).toLowerCase();
     const existing = index.get(key);
     if (existing && imp.dup === 'skip') { skipped++; continue; }

@@ -27,6 +27,10 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
       <code>{{c1::Wien}}</code>, mit Hinweis <code>{{c1::Wien::Stadt}}</code>. Jede Nummer wird eine eigene Abfrage.
       Im Editor: Text markieren und <b>[…] Lücke</b> tippen.</li>
   </ul>
+  <h3>Farbe und Fettschrift</h3>
+  <p>Im Karten-Editor Text markieren und oben auf <b>F</b> (fett) oder einen Farbpunkt tippen. Im Text sieht das so aus:
+    <code>{rot:Verb}</code> → <span class="fc-rot">Verb</span>, <code>**wichtig**</code> → <b>wichtig</b>.
+    Farben: rot, orange, gelb, grün, blau, lila, grau – im hellen und dunklen Modus gut lesbar.</p>
   <h3>Furigana (Lesehilfe über Kanji)</h3>
   <p>Lesung in eckigen Klammern direkt hinter die Kanji schreiben: <code>日本語[にほんご]</code> →
     <ruby>日本語<rt>にほんご</rt></ruby>. Gehören Kana zum Wort, ein Leerzeichen davor: <code> お茶[おちゃ]</code>.
@@ -46,6 +50,11 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   </table></div>
   <p><a href="testdaten/beispiel.xlsx" download>Beispieltabelle (.xlsx)</a> ·
      <a href="testdaten/beispiel.ods" download>Beispieltabelle (.ods)</a></p>
+  <p><b>Farben und Fettschrift aus der Tabelle werden übernommen</b> – einfach in Excel oder LibreOffice die Schriftfarbe ändern
+    (ganze Zelle oder nur einzelne Wörter). Jede Farbe wird der ähnlichsten App-Farbe zugeordnet; schwarze Schrift bleibt normal.
+    Hintergrundfarben von Zellen werden nicht übernommen.</p>
+  <p><a href="vorlage/Lernkarten-Vorlage.xlsx" download>Vorlage (.xlsx)</a> · <a href="vorlage/Lernkarten-Vorlage.ods" download>Vorlage (.ods)</a>
+    – mit Beispielen und Anleitung.</p>
   <p class="muted small">Ist eine Karte mit gleicher Vorderseite schon im Stapel, kann sie übersprungen oder aktualisiert werden –
     der Lernstand bleibt dabei erhalten. Das alte Excel-Format .xls bitte vorher als .xlsx speichern.</p>
 </details>

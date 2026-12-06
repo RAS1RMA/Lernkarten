@@ -61,7 +61,66 @@ const parseXml = (s) => new DOMParser().parseFromString(s, 'application/xml');
 const kids = (el, local) => [...el.children].filter((c) => c.localName === local);
 const all = (el, local) => [...el.getElementsByTagNameNS('*', local)];
 
+// ---------- Formatierung → Markierungen {farbe:Text} und **fett** ----------
+// Beliebige Farbe wird der nächsten App-Farbe zugeordnet; Schwarz/Weiß/automatisch = keine Farbe.
+export function colorName(hex) {
+  if (!hex) return null;
+  hex = hex.replace('#', '').slice(-6);
+  if (!/^[0-9a-f]{6}$/i.test(hex)) return null;
+  const r = parseInt(hex.slice(0, 2), 16) / 255, g = parseInt(hex.slice(2, 4), 16) / 255, b = parseInt(hex.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (sat < 0.2 || d < 0.12) return l > 0.25 && l < 0.8 ? 'grau' : null;
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 15 || h >= 330) return 'rot';
+  if (h < 40) return 'orange';
+  if (h < 70) return 'gelb';
+  if (h < 170) return 'grün';
+  if (h < 260) return 'blau';
+  return 'lila';
+}
+const sameFmt = (a, b) => (a?.bold || false) === (b?.bold || false) && (a?.color || null) === (b?.color || null);
+// runs: [{ text, fmt: { bold, color } }] → Text mit Markierungen
+export function runsToMarkup(runs) {
+  const merged = [];
+  for (const r of runs) {
+    if (!r.text) continue;
+    const last = merged[merged.length - 1];
+    if (last && sameFmt(last.fmt, r.fmt)) last.text += r.text; else merged.push({ text: r.text, fmt: r.fmt || {} });
+  }
+  return merged.map(({ text, fmt }) => {
+    if (!fmt.bold && !fmt.color) return text;
+    return text.split('\n').map((line) => {
+      const m = line.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      if (!m[2]) return line;
+      let core = m[2];
+      if (fmt.bold) core = `**${core}**`;
+      if (fmt.color) core = `{${fmt.color}:${core}}`;
+      return m[1] + core + m[3];
+    }).join('\n');
+  }).join('');
+}
+
 // ---------- XLSX ----------
+// Standard-Office-Designfarben (theme-Index) und alte Farbtabelle (indexed)
+const THEME = ['FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47'];
+const INDEXED = ['000000', 'FFFFFF', 'FF0000', '00FF00', '0000FF', 'FFFF00', 'FF00FF', '00FFFF', '000000', 'FFFFFF', 'FF0000', '00FF00',
+  '0000FF', 'FFFF00', 'FF00FF', '00FFFF', '800000', '008000', '000080', '808000', '800080', '008080', 'C0C0C0', '808080'];
+function xlsxFont(el) {
+  // <font> bzw. <rPr>: <b/>, <color rgb|theme|indexed>
+  if (!el) return {};
+  const b = kids(el, 'b')[0];
+  const bold = !!b && b.getAttribute('val') !== '0' && b.getAttribute('val') !== 'false';
+  const c = kids(el, 'color')[0];
+  let hex = null;
+  if (c) {
+    if (c.getAttribute('rgb')) hex = c.getAttribute('rgb');
+    else if (c.getAttribute('theme') != null) hex = THEME[Number(c.getAttribute('theme'))];
+    else if (c.getAttribute('indexed') != null) hex = INDEXED[Number(c.getAttribute('indexed'))];
+  }
+  return { bold, color: colorName(hex) };
+}
 function colIndex(ref) {
   const letters = ref.replace(/[^A-Z]/gi, '').toUpperCase();
   let n = 0;
@@ -73,10 +132,14 @@ function cleanNumber(v) {
   if (!isFinite(n) || v.trim() === '') return v;
   return Number.isInteger(n) ? String(n) : String(parseFloat(n.toPrecision(15)));
 }
-function richText(el) {
-  // <t> direkt oder in <r>, Lautschrift <rPh> auslassen
-  return all(el, 't').filter((t) => !t.closest('rPh')).map((t) => t.textContent).join('');
+// Zelltext als Abschnitte: <t> direkt oder <r><rPr/><t/></r>; Lautschrift <rPh> auslassen
+function xlsxRuns(el) {
+  const rs = kids(el, 'r');
+  if (!rs.length) return [{ text: kids(el, 't').map((t) => t.textContent).join(''), fmt: null }];
+  return rs.map((r) => ({ text: kids(r, 't').map((t) => t.textContent).join(''), fmt: kids(r, 'rPr')[0] ? xlsxFont(kids(r, 'rPr')[0]) : null }));
 }
+// fmt null = Zellformat übernehmen
+const applyCellFmt = (runs, cellFmt) => runsToMarkup(runs.map((r) => ({ text: r.text, fmt: r.fmt || cellFmt })));
 
 async function readXlsx(buf) {
   const zip = await readZip(buf);
@@ -87,7 +150,18 @@ async function readXlsx(buf) {
 
   const shared = [];
   const ssXml = await zip.text('xl/sharedStrings.xml');
-  if (ssXml) for (const si of kids(parseXml(ssXml).documentElement, 'si')) shared.push(richText(si));
+  if (ssXml) for (const si of kids(parseXml(ssXml).documentElement, 'si')) shared.push(xlsxRuns(si));
+
+  // Zellformate: cellXfs[s] → fonts[fontId]
+  const cellFmts = [];
+  const stylesXml = await zip.text('xl/styles.xml');
+  if (stylesXml) {
+    const st = parseXml(stylesXml);
+    const fontsEl = all(st, 'fonts')[0];
+    const fonts = fontsEl ? kids(fontsEl, 'font').map(xlsxFont) : [];
+    const xfsEl = all(st, 'cellXfs')[0];
+    if (xfsEl) for (const xf of kids(xfsEl, 'xf')) cellFmts.push(fonts[Number(xf.getAttribute('fontId') || 0)] || {});
+  }
 
   const sheets = [];
   const sheetEls = all(wb, 'sheet');
@@ -110,13 +184,14 @@ async function readXlsx(buf) {
         nextCol = ci + 1;
         const t = c.getAttribute('t');
         const v = kids(c, 'v')[0]?.textContent ?? '';
-        let val;
-        if (t === 's') val = shared[Number(v)] ?? '';
-        else if (t === 'inlineStr') val = richText(kids(c, 'is')[0] || c);
-        else if (t === 'b') val = v === '1' ? 'WAHR' : 'FALSCH';
-        else if (t === 'str' || t === 'e') val = v;
-        else val = cleanNumber(v);
-        row[ci] = val;
+        const cellFmt = cellFmts[Number(c.getAttribute('s') || 0)] || {};
+        let runs;
+        if (t === 's') runs = shared[Number(v)] || [];
+        else if (t === 'inlineStr') runs = xlsxRuns(kids(c, 'is')[0] || c);
+        else if (t === 'b') runs = [{ text: v === '1' ? 'WAHR' : 'FALSCH', fmt: null }];
+        else if (t === 'str' || t === 'e') runs = [{ text: v, fmt: null }];
+        else runs = [{ text: cleanNumber(v), fmt: null }];
+        row[ci] = applyCellFmt(runs, cellFmt);
       }
       rows[ri] = Array.from(row, (x) => x ?? '');
     }
@@ -131,23 +206,61 @@ const TABLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
 const OFFICE_NS = 'urn:oasis:names:tc:opendocument:xmlns:office:1.0';
 const TEXT_NS = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0';
 
-function odsText(node) {
-  let out = '';
+const STYLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:style:1.0';
+const FO_NS = 'urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0';
+
+// Stile (automatisch + benannt) → { bold, color }, mit Vererbung über parent-style-name
+function odsStyles(docs) {
+  const raw = {};
+  for (const doc of docs) for (const st of all(doc, 'style')) {
+    if (st.namespaceURI !== STYLE_NS) continue;
+    const tp = kids(st, 'text-properties')[0];
+    const own = {};
+    if (tp) {
+      const w = tp.getAttributeNS(FO_NS, 'font-weight');
+      if (w) own.bold = w === 'bold' || Number(w) >= 600;
+      const c = tp.getAttributeNS(FO_NS, 'color');
+      if (c && tp.getAttributeNS(STYLE_NS, 'use-window-font-color') !== 'true') own.color = colorName(c);
+    }
+    raw[st.getAttributeNS(STYLE_NS, 'name')] = { own, parent: st.getAttributeNS(STYLE_NS, 'parent-style-name') };
+  }
+  const resolve = (name, depth = 0) => {
+    const r = raw[name];
+    if (!r || depth > 8) return {};
+    return { ...(r.parent ? resolve(r.parent, depth + 1) : {}), ...r.own };
+  };
+  return resolve;
+}
+
+function odsRuns(node, fmt, style, out) {
   for (const n of node.childNodes) {
-    if (n.nodeType === 3) out += n.nodeValue;
+    if (n.nodeType === 3) out.push({ text: n.nodeValue, fmt });
     else if (n.nodeType === 1) {
-      if (n.localName === 's') out += ' '.repeat(Number(n.getAttributeNS(TEXT_NS, 'c') || 1));
-      else if (n.localName === 'tab') out += '\t';
-      else if (n.localName === 'line-break') out += '\n';
+      if (n.localName === 's') out.push({ text: ' '.repeat(Number(n.getAttributeNS(TEXT_NS, 'c') || 1)), fmt });
+      else if (n.localName === 'tab') out.push({ text: '\t', fmt });
+      else if (n.localName === 'line-break') out.push({ text: '\n', fmt });
       else if (n.localName === 'annotation') continue; // Kommentare überspringen
-      else out += odsText(n);
+      else {
+        const sn = n.getAttributeNS(TEXT_NS, 'style-name');
+        odsRuns(n, sn ? { ...fmt, ...style(sn) } : fmt, style, out);
+      }
     }
   }
   return out;
 }
-function odsCell(cell) {
+function odsCell(cell, style) {
+  const cs = cell.getAttributeNS(TABLE_NS, 'style-name');
+  const cellFmt = cs ? style(cs) : {};
   const ps = kids(cell, 'p').concat(kids(cell, 'h'));
-  if (ps.length) return ps.map(odsText).join('\n');
+  if (ps.length) {
+    const runs = [];
+    ps.forEach((p, i) => {
+      if (i) runs.push({ text: '\n', fmt: cellFmt });
+      const sn = p.getAttributeNS(TEXT_NS, 'style-name');
+      odsRuns(p, sn ? { ...cellFmt, ...style(sn) } : cellFmt, style, runs);
+    });
+    return runsToMarkup(runs);
+  }
   const v = cell.getAttributeNS(OFFICE_NS, 'value') ?? cell.getAttributeNS(OFFICE_NS, 'string-value');
   return v ?? '';
 }
@@ -169,6 +282,8 @@ async function readOds(buf) {
   const xml = await zip.text('content.xml');
   if (!xml) throw new Error('content.xml fehlt – ist das wirklich eine .ods-Datei?');
   const doc = parseXml(xml);
+  const stylesXml = await zip.text('styles.xml');
+  const style = odsStyles(stylesXml ? [parseXml(stylesXml), doc] : [doc]);
   const sheets = [];
   for (const table of all(doc, 'table')) {
     if (table.namespaceURI !== TABLE_NS || table.parentElement?.localName !== 'spreadsheet') continue;
@@ -181,7 +296,7 @@ async function readOds(buf) {
       for (const c of r.children) {
         if (c.localName !== 'table-cell' && c.localName !== 'covered-table-cell') continue;
         const rep = Number(c.getAttributeNS(TABLE_NS, 'number-columns-repeated') || 1);
-        const val = c.localName === 'covered-table-cell' ? '' : odsCell(c);
+        const val = c.localName === 'covered-table-cell' ? '' : odsCell(c, style);
         if (val === '') { pendingEmptyCells += rep; continue; }
         for (let k = 0; k < pendingEmptyCells; k++) row.push('');
         pendingEmptyCells = 0;

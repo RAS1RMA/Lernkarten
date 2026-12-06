@@ -30,24 +30,45 @@ const HAS_KANJI = new RegExp(`[${KANJI}]`);
 const FURI_SPACE_RE = /(^|[ 　\n])([^\s<>\[\]]+)\[([^\[\]<>\n]+)\]/g;
 const FURI_KANJI_RE = new RegExp(`([${KANJI}]+)\\[([^\\[\\]<>\\n]+)\\]`, 'g');
 
+// Kanji gefärbt/fett, Lesung danach: <span …>日本</span>[にほん] → Lesung trotzdem über die Kanji
+const FURI_TAG_RE = new RegExp(`([${KANJI}]+)((?:</span>|</b>)+)\\[([^\\[\\]<>\\n]+)\\]`, 'g');
+
 function renderFurigana(html) {
+  html = html.replace(FURI_TAG_RE, (_, base, tags, reading) => `<ruby>${base}<rt>${reading}</rt></ruby>${tags}`);
   html = html.replace(FURI_SPACE_RE, (m, pre, base, reading) =>
     HAS_KANJI.test(base) ? `${pre === ' ' ? '' : pre}<ruby>${base}<rt>${reading}</rt></ruby>` : m);
   return html.replace(FURI_KANJI_RE, (_, base, reading) => `<ruby>${base}<rt>${reading}</rt></ruby>`);
 }
 
+// ---------- Farbe und Fettschrift ----------
+// {rot:Text} · {blau:Text} · … · **fett**
+export const COLORS = ['rot', 'orange', 'gelb', 'grün', 'blau', 'lila', 'grau'];
+const COLOR_RE = /\{(rot|orange|gelb|grün|gruen|blau|lila|grau):([^{}]*?)\}/g;
+const BOLD_RE = /\*\*([^*\n][^*]*?)\*\*/g;
+function renderFormat(html) {
+  let prev;
+  do { prev = html; html = html.replace(COLOR_RE, (_, c, t) => `<span class="fc-${c === 'gruen' ? 'grün' : c}">${t}</span>`); } while (html !== prev);
+  return html.replace(BOLD_RE, '<b>$1</b>');
+}
+export function stripFormat(t) {
+  let prev;
+  do { prev = t; t = t.replace(COLOR_RE, '$2'); } while (t !== prev);
+  return t.replace(BOLD_RE, '$1');
+}
+
 // Text → sicheres HTML. opts.cloze = Nummer der abgefragten Lücke, opts.reveal = Lösung zeigen.
 export function render(text, opts = {}) {
-  let html = esc(text);
+  let html = renderFormat(esc(text)); // Farbe innerhalb von Lücken
   if (opts.cloze) html = renderCloze(html, opts.cloze, opts.reveal);
   else html = html.replace(CLOZE_RE, (_, n, answer) => answer);
+  html = renderFormat(html); // Lücken innerhalb von Farbe
   html = renderFurigana(html);
   return html.replace(/\r?\n/g, '<br>');
 }
 
 // Text zum Vorlesen: ohne Lesungen und Markierungen.
 export function speechText(text, opts = {}) {
-  let t = String(text || '');
+  let t = stripFormat(String(text || ''));
   t = t.replace(CLOZE_RE, (_, num, answer) => (opts.cloze && Number(num) === opts.cloze && !opts.reveal ? ' … ' : answer));
   t = t.replace(/\[[぀-ヿー・ ]+\]/g, ''); // nur Kana-Lesungen entfernen
   return t.replace(/\s+/g, ' ').trim();
