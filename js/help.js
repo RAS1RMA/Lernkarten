@@ -97,9 +97,17 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   </ul>
 </details>
 
-<details class="panel"><summary><b>6. Sicherung</b></summary>
+<details class="panel"><summary><b>6. Sicherung und Export</b></summary>
   <p>Unter <b>Einstellungen → Sicherung speichern</b> entsteht eine .json-Datei mit allen Karten und dem Lernstand.
     „Sicherung einlesen“ führt sie mit dem aktuellen Stand zusammen. Ab und zu eine Sicherung zu machen schadet nie.</p>
+  <p><b>Export als Tabelle</b> (Einstellungen oder Stapel-Einstellungen): speichert einen oder alle Stapel als Excel (.xlsx),
+    LibreOffice (.ods) oder CSV – im selben Aufbau wie die Import-Vorlage, mit Farben und Fettschrift, aber ohne Lernstand.</p>
+  <ul>
+    <li><b>Groß überarbeiten:</b> exportieren, in Excel/LibreOffice ändern, wieder importieren und „Karte aktualisieren“ wählen.
+      Karten werden an der Vorderseite erkannt, der Lernstand bleibt erhalten. Wer die Vorderseite ändert, bekommt eine neue Karte
+      (die alte dann im Stapel löschen).</li>
+    <li><b>Weitergeben:</b> Die Datei einfach verschicken. Wer sie importiert, bekommt die Karten ohne deinen Lernfortschritt.</li>
+  </ul>
 </details>
 
 <details class="panel"><summary><b>7. Datenschutz</b></summary>

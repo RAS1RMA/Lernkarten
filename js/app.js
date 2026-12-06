@@ -4,8 +4,9 @@ import { preview, formatIvl } from './fsrs.js';
 import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
+import { exportCards } from './export.js';
 
-export const APP_VERSION = '0.5.3';
+export const APP_VERSION = '0.6.0';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -43,6 +44,23 @@ function speak(text, lang) {
   speechSynthesis.speak(u);
 }
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
+
+// ---------- Export als Tabelle ----------
+const fmtOptions = () => {
+  const cur = localStorage.getItem('exportFmt') || 'xlsx';
+  return [['xlsx', 'Excel (.xlsx)'], ['ods', 'LibreOffice (.ods)'], ['csv', 'CSV (.csv)']]
+    .map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('');
+};
+function doExport(deckId, format) {
+  localStorage.setItem('exportFmt', format);
+  const decks = deckId ? [S.col.decks[deckId]] : S.liveDecks();
+  const cards = decks.flatMap((d) => S.cardsOfDeck(d.id));
+  if (!cards.length) { toast('Keine Karten zum Exportieren'); return; }
+  const name = (id) => S.col.decks[id]?.name || '';
+  const today = new Date().toISOString().slice(0, 10);
+  const file = exportCards(cards, name, format, `${deckId ? decks[0].name : 'Lernkarten'} ${today}`);
+  toast(`${cards.length} Karten exportiert: ${file}`);
+}
 
 const TYPE_LABEL = { basic: 'Normal', reverse: 'Normal + Umkehrkarte', cloze: 'Lückentext' };
 
@@ -175,6 +193,8 @@ function viewDeck(id) {
         <div><label for="dLB">Sprache Rückseite (Vorlesen)</label><select id="dLB">${langOptions(d.langBack)}</select></div>
       </div>
       <label class="check"><input type="checkbox" id="dAuto"${d.autoSpeak ? ' checked' : ''}> Automatisch vorlesen</label>
+      <label for="dFmt">Stapel als Tabelle exportieren</label>
+      <div class="row" style="flex-wrap:nowrap"><select id="dFmt" style="flex:1">${fmtOptions()}</select><button id="dExp">Exportieren</button></div>
       <div class="row" style="margin-top:1rem"><button class="primary" id="dSave">Speichern</button><span class="spacer"></span><button class="danger" id="dDel">Stapel löschen</button></div>
     </details>
 
@@ -264,6 +284,7 @@ function viewDeck(id) {
     toast('Gespeichert');
     viewDeck(id);
   };
+  $('#dExp').onclick = () => doExport(d.id, $('#dFmt').value);
   $('#dDel').onclick = () => {
     if (confirm(`Stapel „${d.name}“ mit ${all.length} Karten löschen?`)) { S.deleteDeck(d); toast('Stapel gelöscht'); go('#/'); }
   };
@@ -720,11 +741,22 @@ function viewSettings() {
       <p class="small muted">Beim Einlesen werden beide Stände zusammengeführt: Je Karte gilt die zuletzt geänderte Fassung, kein Lernfortschritt geht verloren.</p>
     </div>
     <div class="panel">
+      <h2 style="margin-top:0">Export als Tabelle</h2>
+      <p class="small muted">Zum Bearbeiten in Excel/LibreOffice oder zum Weitergeben. Gleicher Aufbau wie beim Import, ohne Lernstand.
+        Nach dem Bearbeiten wieder importieren und „Karte aktualisieren“ wählen – der Lernstand bleibt erhalten.</p>
+      <div class="grid2">
+        <div><label for="xDeck">Stapel</label><select id="xDeck"><option value="">Alle Stapel</option>${S.liveDecks().map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select></div>
+        <div><label for="xFmt">Format</label><select id="xFmt">${fmtOptions()}</select></div>
+      </div>
+      <div class="row" style="margin-top:.8rem"><button id="xGo">Exportieren</button></div>
+    </div>
+    <div class="panel">
       <h2 style="margin-top:0">Dropbox-Abgleich</h2>
       <div id="dbx"></div>
     </div>
     <p class="small muted">Lernkarten ${APP_VERSION} · Lernverfahren FSRS-5</p>`;
   drawDropbox();
+  $('#xGo').onclick = () => doExport($('#xDeck').value, $('#xFmt').value);
   $('#exp').onclick = () => {
     const blob = new Blob([JSON.stringify(S.col)], { type: 'application/json' });
     const a = document.createElement('a');
