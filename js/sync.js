@@ -5,7 +5,7 @@
 // - Sperrvermerk sperre.json mit Lebenszeichen warnt, wenn ein anderes Gerät die App gerade offen hat
 import * as S from './store.js';
 import * as DB from './dropbox.js';
-import { DATA_PATH, LOCK_PATH, LOCK_TIMEOUT_MS, HEARTBEAT_MS } from './config.js';
+import { DATA_PATH, LOCK_PATH, LOCK_TIMEOUT_MS, HEARTBEAT_MS, IDLE_MS } from './config.js';
 
 const STATE_KEY = 'syncState';
 const DEVICE_KEY = 'device';
@@ -55,9 +55,17 @@ export async function init() {
     S.onChange(({ fromSync }) => { if (!fromSync) scheduleUpload(); });
     document.addEventListener('visibilitychange', () => {
       if (!DB.connected()) return;
-      if (document.visibilityState === 'visible') start();
+      if (document.visibilityState === 'visible') { lastActivity = Date.now(); idleReleased = false; start(); }
       else { stopHeartbeat(); flushAndRelease(); }
     });
+    // Safari feuert beim Schließen manchmal nur pagehide
+    window.addEventListener('pagehide', () => { if (DB.connected()) { stopHeartbeat(); flushAndRelease(); } });
+    // Benutzung merken; nach Freigabe wegen Untätigkeit beim nächsten Antippen wieder übernehmen
+    const onActivity = () => {
+      lastActivity = Date.now();
+      if (idleReleased && DB.connected() && document.visibilityState === 'visible') { idleReleased = false; start(); }
+    };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) window.addEventListener(ev, onActivity, { passive: true, capture: true });
     window.addEventListener('online', () => DB.connected() && start());
   }
   await start();
@@ -66,6 +74,8 @@ export async function init() {
 // ---------- Sperrvermerk ----------
 let lockOverride = false;
 let holdLock = false;
+let lastActivity = Date.now();
+let idleReleased = false; // Sperre wegen Untätigkeit freigegeben
 
 async function readLock() {
   const f = await DB.download(LOCK_PATH);
@@ -74,8 +84,8 @@ async function readLock() {
 }
 const lockIsForeign = (lock) => lock && lock.id !== device.id && !lock.released && Date.now() - lock.t < LOCK_TIMEOUT_MS;
 
-async function writeLock(released = false) {
-  await DB.upload(LOCK_PATH, JSON.stringify({ id: device.id, name: device.name, t: Date.now(), released }), 'overwrite');
+async function writeLock(released = false, opts) {
+  await DB.upload(LOCK_PATH, JSON.stringify({ id: device.id, name: device.name, t: Date.now(), released }), 'overwrite', opts);
   holdLock = !released;
 }
 
@@ -107,6 +117,13 @@ function startHeartbeat() {
   stopHeartbeat();
   hbTimer = setInterval(async () => {
     if (document.visibilityState !== 'visible') return;
+    if (Date.now() - lastActivity >= IDLE_MS) {
+      // Niemand benutzt die App gerade: Stand hochladen und Sperre freigeben, damit andere Geräte nicht warten müssen
+      stopHeartbeat();
+      await flushAndRelease();
+      idleReleased = true;
+      return;
+    }
     try {
       const lock = await readLock();
       if (lockIsForeign(lock) && lock.t > Date.now() - LOCK_TIMEOUT_MS && holdLock && lock.id !== device.id) {
@@ -122,12 +139,16 @@ function startHeartbeat() {
 }
 function stopHeartbeat() { clearInterval(hbTimer); hbTimer = null; }
 
+// Sperre freigeben (zuerst, mit keepalive – kommt auch an, wenn die Seite gerade geschlossen wird),
+// danach noch nicht hochgeladene Änderungen abgleichen
 async function flushAndRelease() {
+  clearTimeout(upTimer);
   try {
-    clearTimeout(upTimer);
-    if (S.fingerprint(S.col) !== state.fp) await sync();
-    if (holdLock) await writeLock(true);
+    if (holdLock) { holdLock = false; await writeLock(true, { keepalive: true }); }
   } catch { /* App wird gerade geschlossen */ }
+  try {
+    if (S.fingerprint(S.col) !== state.fp) await sync();
+  } catch { /* wird beim nächsten Start nachgeholt */ }
 }
 
 // ---------- Abgleich ----------

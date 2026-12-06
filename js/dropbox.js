@@ -111,7 +111,8 @@ export async function download(path) {
 
 // Datei speichern. rev = erwartete Version (null = Datei darf noch nicht existieren, 'overwrite' = egal).
 // Liefert die neue rev oder wirft {conflict:true}, wenn jemand anders zwischenzeitlich gespeichert hat.
-export async function upload(path, text, rev) {
+// keepalive: Anfrage läuft weiter, auch wenn die Seite gerade geschlossen wird (nur für kleine Dateien).
+export async function upload(path, text, rev, { keepalive = false } = {}) {
   const mode = rev === 'overwrite' ? 'overwrite' : rev ? { '.tag': 'update', update: rev } : 'add';
   const res = await fetch(CONTENT + 'upload', {
     method: 'POST',
@@ -121,6 +122,7 @@ export async function upload(path, text, rev) {
       'Content-Type': 'application/octet-stream',
     },
     body: new Blob([text]),
+    keepalive,
   });
   if (res.status === 409) {
     const err = await res.json().catch(() => ({}));

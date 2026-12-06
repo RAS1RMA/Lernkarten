@@ -104,7 +104,10 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
     <li>Karten nur auf <b>einem</b> Gerät importieren – die anderen bekommen sie über den Abgleich.</li>
     <li>Die App speichert automatisch. ☁︎ oben = abgeglichen, ⟳ = gleicht ab, ⚠︎ = Problem (antippen für Details).</li>
     <li>Ist die App auf einem anderen Gerät noch offen, erscheint ein 🔒-Hinweis. Am besten die App dort schließen;
-      „Hier weitermachen“ ist aber ungefährlich – beide Stände werden zusammengeführt, nichts geht verloren.</li>
+      „Hier weitermachen“ ist aber ungefährlich – beide Stände werden zusammengeführt, nichts geht verloren.
+      Ein Gerät gibt die Sperre von selbst frei, sobald die App geschlossen oder in den Hintergrund geschickt wird
+      oder 5 Minuten lang nicht benutzt wurde. Beim nächsten Antippen übernimmt es sie wieder, sofern kein anderes Gerät
+      gerade lernt.</li>
     <li>Ohne Internet lernt man normal weiter; abgeglichen wird, sobald wieder Verbindung besteht.</li>
   </ul>
 </details>

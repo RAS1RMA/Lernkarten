@@ -9,3 +9,5 @@ export const LOCK_PATH = '/sperre.json';
 // Ein Gerät gilt als aktiv, wenn sein Lebenszeichen jünger ist als:
 export const LOCK_TIMEOUT_MS = 10 * 60 * 1000;
 export const HEARTBEAT_MS = 2 * 60 * 1000;
+// Nach so langer Untätigkeit gibt die App die Sperre frei
+export const IDLE_MS = 5 * 60 * 1000;
