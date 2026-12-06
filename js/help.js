@@ -22,7 +22,7 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   <p>Auf der Startseite <b>+ Neuer Stapel</b>, dann im Stapel <b>+ Karte</b>. Es gibt drei Kartenarten:</p>
   <ul>
     <li><b>Normal</b>: Vorderseite wird gefragt, Rückseite ist die Antwort.</li>
-    <li><b>Normal + Umkehrkarte</b>: wird in beide Richtungen abgefragt.</li>
+    <li><b>Normal + Umkehrkarte</b>: wird in beide Richtungen abgefragt. In den Stapel-Einstellungen unter „Umkehrkarten abfragen“ lässt sich das auf eine Richtung beschränken (z. B. nur Rückseite → Vorderseite = Deutsch → Japanisch). Der Lernstand jeder Richtung bleibt erhalten, wenn du umschaltest.</li>
     <li><b>Lückentext</b>: Teile eines Textes werden ausgeblendet. Schreibweise
       <code>{{c1::Wien}}</code>, mit Hinweis <code>{{c1::Wien::Stadt}}</code>. Jede Nummer wird eine eigene Abfrage.
       Im Editor: Text markieren und <b>[…] Lücke</b> tippen.</li>

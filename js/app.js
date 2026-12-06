@@ -5,7 +5,7 @@ import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 
-export const APP_VERSION = '0.5.2';
+export const APP_VERSION = '0.5.3';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -47,19 +47,23 @@ if ('speechSynthesis' in window) speechSynthesis.getVoices();
 const TYPE_LABEL = { basic: 'Normal', reverse: 'Normal + Umkehrkarte', cloze: 'Lückentext' };
 
 // ---------- Lern-Warteschlange ----------
-function deckItems(deckId) {
+// revDir: 'both' | 'f' (nur Vorderseite → Rückseite) | 'r' (nur Rückseite → Vorderseite)
+function deckItems(deck) {
+  const deckId = deck.id, dir = deck.revDir || 'both';
   const out = [];
   for (const it of Object.values(S.col.items)) {
     if (it.del) continue;
     const c = S.col.cards[it.cardId];
-    if (c && !c.del && c.deckId === deckId) out.push(it);
+    if (!c || c.del || c.deckId !== deckId) continue;
+    if (c.type === 'reverse' && dir !== 'both' && it.v !== dir) continue;
+    out.push(it);
   }
   return out;
 }
 function counts(deck, now = Date.now()) {
   const end = S.nextDayStart(now);
   let learn = 0, due = 0, nw = 0;
-  for (const it of deckItems(deck.id)) {
+  for (const it of deckItems(deck)) {
     if ((it.state === 1 || it.state === 3) && it.due < end) learn++;
     else if (it.state === 2 && it.due < end) due++;
     else if (it.state === 0) nw++;
@@ -68,7 +72,7 @@ function counts(deck, now = Date.now()) {
   return { learn, due, new: Math.min(nw, newLeft), total: nw };
 }
 function nextItem(deck, lastId, now = Date.now()) {
-  const items = deckItems(deck.id);
+  const items = deckItems(deck);
   const end = S.nextDayStart(now);
   const pick = (list) => list.find((it) => it.id !== lastId) || null;
 
@@ -161,6 +165,12 @@ function viewDeck(id) {
           <option value="answer"${d.furigana === 'answer' ? ' selected' : ''}>erst mit der Antwort</option>
           <option value="never"${d.furigana === 'never' ? ' selected' : ''}>nie anzeigen</option>
         </select></div>
+        <div><label for="dDir">Umkehrkarten abfragen</label><select id="dDir">
+          <option value="both"${(d.revDir || 'both') === 'both' ? ' selected' : ''}>in beide Richtungen</option>
+          <option value="f"${d.revDir === 'f' ? ' selected' : ''}>nur Vorderseite → Rückseite</option>
+          <option value="r"${d.revDir === 'r' ? ' selected' : ''}>nur Rückseite → Vorderseite</option>
+        </select></div>
+        <div></div>
         <div><label for="dLF">Sprache Vorderseite (Vorlesen)</label><select id="dLF">${langOptions(d.langFront)}</select></div>
         <div><label for="dLB">Sprache Rückseite (Vorlesen)</label><select id="dLB">${langOptions(d.langBack)}</select></div>
       </div>
@@ -249,7 +259,7 @@ function viewDeck(id) {
       name: $('#dName').value.trim() || d.name,
       newPerDay: Math.max(0, Number($('#dNew').value) || 0),
       furigana: $('#dFuri').value, langFront: $('#dLF').value, langBack: $('#dLB').value,
-      autoSpeak: $('#dAuto').checked,
+      autoSpeak: $('#dAuto').checked, revDir: $('#dDir').value,
     });
     toast('Gespeichert');
     viewDeck(id);
