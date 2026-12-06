@@ -80,7 +80,8 @@ export function colorName(hex) {
   if (h < 260) return 'blau';
   return 'lila';
 }
-const sameFmt = (a, b) => (a?.bold || false) === (b?.bold || false) && (a?.color || null) === (b?.color || null);
+const FLAGS = ['bold', 'italic', 'underline', 'strike'];
+const sameFmt = (a, b) => FLAGS.every((f) => !!a?.[f] === !!b?.[f]) && (a?.color || null) === (b?.color || null);
 // runs: [{ text, fmt: { bold, color } }] → Text mit Markierungen
 export function runsToMarkup(runs) {
   const merged = [];
@@ -90,12 +91,15 @@ export function runsToMarkup(runs) {
     if (last && sameFmt(last.fmt, r.fmt)) last.text += r.text; else merged.push({ text: r.text, fmt: r.fmt || {} });
   }
   return merged.map(({ text, fmt }) => {
-    if (!fmt.bold && !fmt.color) return text;
+    if (!FLAGS.some((f) => fmt[f]) && !fmt.color) return text;
     return text.split('\n').map((line) => {
       const m = line.match(/^(\s*)([\s\S]*?)(\s*)$/);
       if (!m[2]) return line;
       let core = m[2];
       if (fmt.bold) core = `**${core}**`;
+      if (fmt.italic) core = `*${core}*`;
+      if (fmt.underline) core = `__${core}__`;
+      if (fmt.strike) core = `~~${core}~~`;
       if (fmt.color) core = `{${fmt.color}:${core}}`;
       return m[1] + core + m[3];
     }).join('\n');
@@ -110,8 +114,8 @@ const INDEXED = ['000000', 'FFFFFF', 'FF0000', '00FF00', '0000FF', 'FFFF00', 'FF
 function xlsxFont(el) {
   // <font> bzw. <rPr>: <b/>, <color rgb|theme|indexed>
   if (!el) return {};
-  const b = kids(el, 'b')[0];
-  const bold = !!b && b.getAttribute('val') !== '0' && b.getAttribute('val') !== 'false';
+  const on = (name) => { const e = kids(el, name)[0]; return !!e && !['0', 'false', 'none'].includes(e.getAttribute('val')); };
+  const bold = on('b'), italic = on('i'), underline = on('u'), strike = on('strike');
   const c = kids(el, 'color')[0];
   let hex = null;
   if (c) {
@@ -119,7 +123,7 @@ function xlsxFont(el) {
     else if (c.getAttribute('theme') != null) hex = THEME[Number(c.getAttribute('theme'))];
     else if (c.getAttribute('indexed') != null) hex = INDEXED[Number(c.getAttribute('indexed'))];
   }
-  return { bold, color: colorName(hex) };
+  return { bold, italic, underline, strike, color: colorName(hex) };
 }
 function colIndex(ref) {
   const letters = ref.replace(/[^A-Z]/gi, '').toUpperCase();
@@ -219,6 +223,12 @@ function odsStyles(docs) {
     if (tp) {
       const w = tp.getAttributeNS(FO_NS, 'font-weight');
       if (w) own.bold = w === 'bold' || Number(w) >= 600;
+      const fs = tp.getAttributeNS(FO_NS, 'font-style');
+      if (fs) own.italic = fs === 'italic' || fs === 'oblique';
+      const us = tp.getAttributeNS(STYLE_NS, 'text-underline-style');
+      if (us) own.underline = us !== 'none';
+      const ls = tp.getAttributeNS(STYLE_NS, 'text-line-through-style');
+      if (ls) own.strike = ls !== 'none';
       const c = tp.getAttributeNS(FO_NS, 'color');
       if (c && tp.getAttributeNS(STYLE_NS, 'use-window-font-color') !== 'true') own.color = colorName(c);
     }

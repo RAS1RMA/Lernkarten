@@ -6,7 +6,7 @@ import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 import { exportCards } from './export.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.7.1';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -63,6 +63,20 @@ function doExport(deckId, format) {
 }
 
 const TYPE_LABEL = { basic: 'Normal', reverse: 'Normal + Umkehrkarte', cloze: 'Lückentext' };
+
+// Text in einem Eingabefeld ersetzen, so dass Cmd+Z / Strg+Z es rückgängig machen kann
+function replaceRange(ta, a, z, text) {
+  ta.focus();
+  ta.setSelectionRange(a, z);
+  let ok = false;
+  try { ok = document.execCommand('insertText', false, text); } catch { ok = false; }
+  if (!ok || ta.value.slice(a, a + text.length) !== text) ta.setRangeText(text, a, z, 'end');
+}
+function withoutColors(t) {
+  let prev;
+  do { prev = t; t = t.replace(/\{(rot|orange|gelb|grün|gruen|blau|lila|grau):([^{}]*?)\}/g, '$2'); } while (t !== prev);
+  return t;
+}
 
 // ---------- Lern-Warteschlange ----------
 // revDir: 'both' | 'f' (nur Vorderseite → Rückseite) | 'r' (nur Rückseite → Vorderseite)
@@ -418,7 +432,11 @@ function viewCard(cardId, deckIdForNew) {
         <button class="icon" id="clozeBtn" type="button" title="Markierten Text zur Lücke machen">[…] Lücke</button></div>
       <div class="fmt-bar" id="fmtBar" aria-label="Formatierung">
         <button type="button" data-fmt="bold" title="Fett"><b>F</b></button>
+        <button type="button" data-fmt="italic" title="Kursiv"><i style="font-family:Georgia,serif">K</i></button>
+        <button type="button" data-fmt="underline" title="Unterstrichen"><u>U</u></button>
+        <button type="button" data-fmt="strike" title="Durchgestrichen"><s>S</s></button>
         ${COLORS.map((c) => `<button type="button" class="swatch fc-${c}" data-fmt="${c}" title="${c}" aria-label="Farbe ${c}"></button>`).join('')}
+        <button type="button" class="swatch none" data-fmt="none" title="Farbe entfernen" aria-label="Farbe entfernen"></button>
       </div>
       <textarea id="cFront">${esc(card ? card.front : '')}</textarea>
       <label for="cBack" id="lBack">Rückseite</label>
@@ -468,12 +486,20 @@ function viewCard(cardId, deckIdForNew) {
     b.onmousedown = (e) => e.preventDefault(); // Markierung nicht verlieren
     b.onclick = () => {
       const ta = lastTa;
-      const { selectionStart: a, selectionEnd: z, value } = ta;
-      const sel = value.slice(a, z) || 'Text';
+      let { selectionStart: a, selectionEnd: z, value } = ta;
       const f = b.dataset.fmt;
-      const wrapped = f === 'bold' ? `**${sel}**` : `{${f}:${sel}}`;
-      ta.value = value.slice(0, a) + wrapped + value.slice(z);
-      ta.focus();
+      const MARK = { bold: '**', italic: '*', underline: '__', strike: '~~' };
+      if (!MARK[f]) {
+        // Farbe: eine Farbe, die die Markierung schon umschließt, mit ersetzen
+        const m = value.slice(0, a).match(/\{(rot|orange|gelb|grün|gruen|blau|lila|grau):$/);
+        if (m && value.slice(z, z + 1) === '}') { a -= m[0].length; z += 1; }
+      }
+      let sel = value.slice(a, z);
+      if (!MARK[f]) sel = withoutColors(sel);
+      if (!sel && f === 'none') return;
+      sel = sel || 'Text';
+      const wrapped = MARK[f] ? MARK[f] + sel + MARK[f] : f === 'none' ? sel : `{${f}:${sel}}`;
+      replaceRange(ta, a, z, wrapped);
       ta.setSelectionRange(a, a + wrapped.length);
       drawPreview();
     };
@@ -484,8 +510,7 @@ function viewCard(cardId, deckIdForNew) {
     const { selectionStart: a, selectionEnd: b, value } = ta;
     const n = (Math.max(0, ...clozeNumbers(value)) || 0) + 1;
     const sel = value.slice(a, b) || '…';
-    ta.value = value.slice(0, a) + `{{c${n}::${sel}}}` + value.slice(b);
-    ta.focus();
+    replaceRange(ta, a, b, `{{c${n}::${sel}}}`);
     drawPreview();
   };
 

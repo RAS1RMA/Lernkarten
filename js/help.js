@@ -30,9 +30,13 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   <h3>Zusatzinfo auf der Rückseite</h3>
   <p>Alles, was auf der Rückseite <b>nach einer Leerzeile</b> steht, ist Zusatzinfo – z. B. Beispielsätze. Sie erscheint immer erst
     mit der Antwort, auch bei Umkehrkarten. So verrät ein japanischer Beispielsatz bei „Deutsch → Japanisch“ nicht die Lösung.</p>
-  <h3>Farbe und Fettschrift</h3>
-  <p>Im Karten-Editor Text markieren und oben auf <b>F</b> (fett) oder einen Farbpunkt tippen. Im Text sieht das so aus:
-    <code>{rot:Verb}</code> → <span class="fc-rot">Verb</span>, <code>**wichtig**</code> → <b>wichtig</b>.
+  <h3>Farbe und Schriftstil</h3>
+  <p>Im Karten-Editor Text markieren und oben auf <b>F</b> (fett), <i>K</i> (kursiv), <u>U</u> (unterstrichen),
+    <s>S</s> (durchgestrichen) oder ein Farbfeld tippen. Das Feld mit dem roten Strich entfernt die Farbe wieder.
+    ⌘Z bzw. Strg+Z macht auch diese Änderungen rückgängig. Im Text sieht das so aus:
+    <code>{rot:Verb}</code> → <span class="fc-rot">Verb</span>, <code>**fett**</code> → <b>fett</b>,
+    <code>*kursiv*</code> → <i>kursiv</i>, <code>__unterstrichen__</code> → <u>unterstrichen</u>,
+    <code>~~durchgestrichen~~</code> → <s>durchgestrichen</s>.
     Farben: rot, orange, gelb, grün, blau, lila, grau – im hellen und dunklen Modus gut lesbar.</p>
   <h3>Furigana (Lesehilfe über Kanji)</h3>
   <p>Lesung in eckigen Klammern direkt hinter die Kanji schreiben: <code>日本語[にほんご]</code> →
@@ -54,7 +58,7 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   </table></div>
   <p><a href="testdaten/beispiel.xlsx" download>Beispieltabelle (.xlsx)</a> ·
      <a href="testdaten/beispiel.ods" download>Beispieltabelle (.ods)</a></p>
-  <p><b>Farben und Fettschrift aus der Tabelle werden übernommen</b> – einfach in Excel oder LibreOffice die Schriftfarbe ändern
+  <p><b>Farben, Fett, Kursiv, Unterstrichen und Durchgestrichen aus der Tabelle werden übernommen</b> – einfach in Excel oder LibreOffice die Schriftfarbe ändern
     (ganze Zelle oder nur einzelne Wörter). Jede Farbe wird der ähnlichsten App-Farbe zugeordnet; schwarze Schrift bleibt normal.
     Hintergrundfarben von Zellen werden nicht übernommen.</p>
   <p><a href="vorlage/Lernkarten-Vorlage.xlsx" download>Vorlage (.xlsx)</a> · <a href="vorlage/Lernkarten-Vorlage.ods" download>Vorlage (.ods)</a>
@@ -109,7 +113,7 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   <p>Unter <b>Einstellungen → Sicherung speichern</b> entsteht eine .json-Datei mit allen Karten und dem Lernstand.
     „Sicherung einlesen“ führt sie mit dem aktuellen Stand zusammen. Ab und zu eine Sicherung zu machen schadet nie.</p>
   <p><b>Export als Tabelle</b> (Einstellungen oder Stapel-Einstellungen): speichert einen oder alle Stapel als Excel (.xlsx),
-    LibreOffice (.ods) oder CSV – im selben Aufbau wie die Import-Vorlage, mit Farben und Fettschrift, aber ohne Lernstand.</p>
+    LibreOffice (.ods) oder CSV – im selben Aufbau wie die Import-Vorlage, mit Farben und Schriftstilen, aber ohne Lernstand.</p>
   <ul>
     <li><b>Groß überarbeiten:</b> exportieren, in Excel/LibreOffice ändern, wieder importieren und „Karte aktualisieren“ wählen.
       Karten werden an der Vorderseite erkannt, der Lernstand bleibt erhalten. Wer die Vorderseite ändert, bekommt eine neue Karte

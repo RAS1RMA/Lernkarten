@@ -42,19 +42,22 @@ function renderFurigana(html) {
 }
 
 // ---------- Farbe und Fettschrift ----------
-// {rot:Text} · {blau:Text} · … · **fett**
+// {rot:Text} · {blau:Text} · … · **fett** · *kursiv* · __unterstrichen__ · ~~durchgestrichen~~
 export const COLORS = ['rot', 'orange', 'gelb', 'grün', 'blau', 'lila', 'grau'];
 const COLOR_RE = /\{(rot|orange|gelb|grün|gruen|blau|lila|grau):([^{}]*?)\}/g;
 const BOLD_RE = /\*\*([^*\n][^*]*?)\*\*/g;
+const ITALIC_RE = /\*([^*\n]+?)\*/g;
+const UNDER_RE = /__([^_\n][^_]*?)__/g;
+const STRIKE_RE = /~~([^~\n][^~]*?)~~/g;
 function renderFormat(html) {
   let prev;
   do { prev = html; html = html.replace(COLOR_RE, (_, c, t) => `<span class="fc-${c === 'gruen' ? 'grün' : c}">${t}</span>`); } while (html !== prev);
-  return html.replace(BOLD_RE, '<b>$1</b>');
+  return html.replace(BOLD_RE, '<b>$1</b>').replace(ITALIC_RE, '<i>$1</i>').replace(UNDER_RE, '<u>$1</u>').replace(STRIKE_RE, '<s>$1</s>');
 }
 export function stripFormat(t) {
   let prev;
   do { prev = t; t = t.replace(COLOR_RE, '$2'); } while (t !== prev);
-  return t.replace(BOLD_RE, '$1');
+  return t.replace(BOLD_RE, '$1').replace(ITALIC_RE, '$1').replace(UNDER_RE, '$1').replace(STRIKE_RE, '$1');
 }
 
 // Text → sicheres HTML. opts.cloze = Nummer der abgefragten Lücke, opts.reveal = Lösung zeigen.

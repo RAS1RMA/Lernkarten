@@ -189,8 +189,9 @@ table.preview td { white-space: pre-wrap; }
 }
 .fmt-bar { display: flex; gap: .3rem; flex-wrap: wrap; margin: .3rem 0; }
 .fmt-bar button { min-height: 32px; padding: .2rem .6rem; font-size: .85rem; }
-.fmt-bar .swatch { width: 32px; padding: 0; }
-.fmt-bar .swatch::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
+.fmt-bar .swatch { width: 32px; padding: 0; background: currentColor; border-color: transparent; }
+.fmt-bar .swatch:hover { border-color: var(--text); }
+.fmt-bar .swatch.none { background: var(--field) linear-gradient(to top right, transparent calc(50% - 1.5px), #c0392b calc(50% - 1.5px), #c0392b calc(50% + 1.5px), transparent calc(50% + 1.5px)); border-color: var(--edge); }
 @media (max-width: 560px) { .cards li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .cards:not(.selecting) li > :nth-child(3) { display: none; } }
 [class^="fc-"] .cloze { color: inherit; }
 
