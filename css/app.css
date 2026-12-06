@@ -166,3 +166,12 @@ table.preview td { white-space: pre-wrap; }
   background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 1rem;
 }
 .lock-box { max-width: 30rem; box-shadow: 0 10px 40px rgba(0,0,0,.2); }
+
+/* Hilfe */
+.help-link { display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1.5px solid var(--accent); font-weight: 700; font-size: .9rem; }
+.help details summary { cursor: pointer; font-size: 1.05rem; }
+.help h3 { font-size: 1rem; margin: 1rem 0 .3rem; }
+.help ol, .help ul { padding-left: 1.3rem; }
+.help li { margin: .25rem 0; }
+.help code { background: var(--accent-soft); padding: 0 .3rem; border-radius: 4px; }
+@media (max-width: 420px) { .topbar nav { gap: .7rem; font-size: .95rem; } }

@@ -3,8 +3,9 @@ import { render, speechText, plain, esc, hasCloze, clozeNumbers } from './text.j
 import { preview, formatIvl } from './fsrs.js';
 import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
+import { HELP_HTML } from './help.js';
 
-export const APP_VERSION = '0.2.2';
+export const APP_VERSION = '0.3.0';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -105,6 +106,7 @@ function route() {
     else if (page === 'new') viewCard(null, id);
     else if (page === 'import') viewImport();
     else if (page === 'settings') viewSettings();
+    else if (page === 'help') view.innerHTML = `<div class="help">${HELP_HTML}</div>`;
     else viewHome();
   } catch (e) {
     console.error(e);
@@ -131,7 +133,7 @@ function viewHome() {
     <p class="muted small"><span class="c-new">Neu</span> · <span class="c-learn">Lernen</span> · <span class="c-due">Fällig</span></p>`
     : `<div class="panel empty"><p>Noch keine Stapel.</p>
        <p class="muted">Lege einen Stapel an oder importiere eine Tabelle (.xlsx, .ods, .csv).</p>
-       <div class="row" style="justify-content:center"><a class="btn primary" href="#/import">Tabelle importieren</a></div></div>`}
+       <div class="row" style="justify-content:center"><a class="btn primary" href="#/import">Tabelle importieren</a><a class="btn" href="#/help">Hilfe</a></div></div>`}
   `;
   $('#addDeck').onclick = () => {
     const name = prompt('Name des neuen Stapels:');
