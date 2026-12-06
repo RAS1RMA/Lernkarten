@@ -6,7 +6,7 @@ import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 import { exportCards } from './export.js';
 
-export const APP_VERSION = '0.7.1';
+export const APP_VERSION = '0.7.2';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -257,6 +257,7 @@ function viewDeck(id) {
       <div class="row" style="margin-top:1rem"><button class="primary" id="dSave">Speichern</button><span class="spacer"></span><button class="danger" id="dDel">Stapel löschen</button></div>
     </details>
 
+    <div class="list-head" id="listHead">
     <div class="row"><h2>Karten</h2><span class="spacer"></span>
       <button id="selToggle">Auswählen</button><a class="btn" href="#/new/${d.id}">+ Karte</a></div>
     <div class="row" style="margin-bottom:.6rem;flex-wrap:nowrap">
@@ -282,6 +283,8 @@ function viewDeck(id) {
         <button class="danger" id="selDel">Löschen</button>
       </div>
     </div>
+    <ul class="cards cards-head" id="cardsHead"></ul>
+    </div>
     <ul class="cards" id="cardList"></ul>
   `;
   const list = $('#cardList');
@@ -305,6 +308,14 @@ function viewDeck(id) {
     shown = all.filter((k) => flt(status.get(k.id)) && (!q || (k.front + ' ' + k.back + ' ' + (k.tags || []).join(' ')).toLowerCase().includes(q)));
     shown = SORTS[$('#sort').value][1](shown);
     list.classList.toggle('selecting', selecting);
+    const sk = $('#sort').value;
+    const arrow = (k1, k2) => (sk === k1 ? ' ▲' : sk === k2 ? ' ▼' : '');
+    const head = $('#cardsHead');
+    head.classList.toggle('selecting', selecting);
+    head.innerHTML = `<li>${selecting ? '<span></span>' : ''}
+      <button type="button" data-sort="front">Vorderseite${arrow('front', 'frontDesc')}</button>
+      <button type="button" data-sort="back">Rückseite${arrow('back', '')}</button>
+      <button type="button" data-sort="due">Lernstand${arrow('due', '')}</button></li>`;
     list.innerHTML = shown.slice(0, 500).map((k) => `<li data-id="${k.id}">
         ${selecting ? `<input type="checkbox" aria-label="Karte auswählen"${selected.has(k.id) ? ' checked' : ''}>` : ''}
         ${selecting ? `<span class="clip">${render(k.front)}</span>` : `<a href="#/card/${k.id}" class="clip">${render(k.front)}</a>`}
@@ -327,6 +338,13 @@ function viewDeck(id) {
     const id = li.dataset.id;
     if (selected.has(id)) selected.delete(id); else selected.add(id);
     draw();
+  };
+  $('#cardsHead').onclick = (e) => {
+    const b = e.target.closest('button[data-sort]');
+    if (!b) return;
+    const cur = $('#sort').value;
+    $('#sort').value = b.dataset.sort === 'front' && cur === 'front' ? 'frontDesc' : b.dataset.sort;
+    $('#sort').onchange();
   };
   $('#filter').onchange = () => { sessionStorage.setItem('filter:' + d.id, $('#filter').value); draw(); };
   $('#customGo').onclick = () => startCustom(d, shown);
@@ -946,6 +964,13 @@ function drawLockOverlay(st) {
 // ---------- Start ----------
 await S.load();
 window.addEventListener('hashchange', route);
+// Höhe der oberen Leiste für fixierte Bereiche darunter
+const setTopbarH = () => {
+  const h = document.querySelector('.topbar')?.offsetHeight;
+  if (h) document.documentElement.style.setProperty('--topbar-h', h + 'px');
+};
+setTopbarH();
+window.addEventListener('resize', setTopbarH);
 window.addEventListener('pagehide', () => S.flush());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') S.flush(); });
 route();

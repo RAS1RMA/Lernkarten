@@ -199,7 +199,13 @@ table.preview td { white-space: pre-wrap; }
 .cards.selecting li { grid-template-columns: 1.6rem minmax(0, 1fr) minmax(0, 1fr) 9.5rem; cursor: pointer; }
 .cards.selecting li input { width: 1.2rem; height: 1.2rem; margin-top: .2rem; pointer-events: none; }
 @media (max-width: 560px) { .cards.selecting li { grid-template-columns: 1.6rem minmax(0, 1fr) minmax(0, 1fr); } .cards.selecting li > :nth-child(4) { display: none; } }
-.sel-bar { position: sticky; top: 3.4rem; z-index: 5; }
+.sel-bar { margin-bottom: .6rem; }
+/* Kopf der Kartenliste bleibt beim Scrollen stehen */
+.list-head { position: sticky; top: var(--topbar-h, 3.4rem); z-index: 5; background: var(--bg); padding-top: .3rem; margin-top: -.3rem; }
+.list-head h2 { margin: .2rem 0; }
+.cards-head li { padding: .35rem .2rem; border-bottom: 2px solid var(--edge); }
+.cards-head button { all: unset; cursor: pointer; font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.cards-head button:hover { color: var(--text); }
 
 /* Update-Hinweis */
 .update-bar {
