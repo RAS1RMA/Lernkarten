@@ -25,6 +25,7 @@ export async function init() {
     localStorage.removeItem(VERIFIER_KEY);
     if (params.has('error')) throw new Error('Dropbox-Anmeldung abgebrochen');
     if (code && verifier) await exchangeCode(code, verifier);
+    window.dispatchEvent(new HashChangeEvent('hashchange')); // Einstellungen neu anzeigen
   }
   return connected();
 }
