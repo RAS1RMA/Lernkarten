@@ -74,6 +74,12 @@ export function speechText(text, opts = {}) {
   return t.replace(/\s+/g, ' ').trim();
 }
 
+// Rückseite: alles nach der ersten Leerzeile ist Zusatzinfo (erscheint nur mit der Antwort)
+export function splitExtra(text) {
+  const parts = String(text || '').split(/\n[ \t]*\n/);
+  return [parts[0].trim(), parts.slice(1).join('\n\n').trim()];
+}
+
 // Klartext für Listen und Duplikatsuche
 export function plain(text) {
   return speechText(text).replace(/\s+/g, ' ').trim();

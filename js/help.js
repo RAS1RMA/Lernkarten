@@ -27,6 +27,9 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
       <code>{{c1::Wien}}</code>, mit Hinweis <code>{{c1::Wien::Stadt}}</code>. Jede Nummer wird eine eigene Abfrage.
       Im Editor: Text markieren und <b>[…] Lücke</b> tippen.</li>
   </ul>
+  <h3>Zusatzinfo auf der Rückseite</h3>
+  <p>Alles, was auf der Rückseite <b>nach einer Leerzeile</b> steht, ist Zusatzinfo – z. B. Beispielsätze. Sie erscheint immer erst
+    mit der Antwort, auch bei Umkehrkarten. So verrät ein japanischer Beispielsatz bei „Deutsch → Japanisch“ nicht die Lösung.</p>
   <h3>Farbe und Fettschrift</h3>
   <p>Im Karten-Editor Text markieren und oben auf <b>F</b> (fett) oder einen Farbpunkt tippen. Im Text sieht das so aus:
     <code>{rot:Verb}</code> → <span class="fc-rot">Verb</span>, <code>**wichtig**</code> → <b>wichtig</b>.

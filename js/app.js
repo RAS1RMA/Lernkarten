@@ -1,11 +1,11 @@
 import * as S from './store.js';
-import { render, speechText, plain, esc, hasCloze, clozeNumbers, stripFormat, COLORS } from './text.js';
+import { render, speechText, plain, esc, hasCloze, clozeNumbers, stripFormat, COLORS, splitExtra } from './text.js';
 import { preview, formatIvl } from './fsrs.js';
 import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.4.2';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -241,7 +241,7 @@ function viewCard(cardId, deckIdForNew) {
   const updateLabels = () => {
     const t = $('#cType').value;
     $('#lFront').textContent = t === 'cloze' ? 'Text mit Lücken' : 'Vorderseite';
-    $('#lBack').textContent = t === 'cloze' ? 'Zusatzinfo (erscheint mit der Lösung)' : 'Rückseite';
+    $('#lBack').textContent = t === 'cloze' ? 'Zusatzinfo (erscheint mit der Lösung)' : 'Rückseite – nach einer Leerzeile: Zusatzinfo, erscheint nur mit der Antwort';
     $('#clozeBtn').style.visibility = t === 'cloze' ? 'visible' : 'hidden';
     drawPreview();
   };
@@ -250,7 +250,10 @@ function viewCard(cardId, deckIdForNew) {
     if (t === 'cloze') {
       const n = clozeNumbers(f)[0] || 1;
       $('#prev').innerHTML = `<div>${render(f, { cloze: n, reveal: true })}</div>${b ? `<div class="extra">${render(b)}</div>` : ''}`;
-    } else $('#prev').innerHTML = `<div>${render(f)}</div><hr><div>${render(b)}</div>`;
+    } else {
+      const [main, extra] = splitExtra(b);
+      $('#prev').innerHTML = `<div>${render(f)}</div><hr><div>${render(main)}</div>${extra ? `<div class="extra">${render(extra)}</div>` : ''}`;
+    }
   };
   $('#cType').onchange = updateLabels;
   $('#cFront').oninput = drawPreview;
@@ -330,8 +333,10 @@ function viewLearn(deckId) {
       };
     }
     const rev = it.v === 'r';
-    const qT = rev ? card.back : card.front, aT = rev ? card.front : card.back;
-    return { q: render(qT), qSpeak: speechText(qT), qLang: rev ? lb : lf, a: render(aT), aSpeak: speechText(aT), aLang: rev ? lf : lb };
+    const [main, extra] = splitExtra(card.back);
+    const extraHtml = extra ? `<div class="extra">${render(extra)}</div>` : '';
+    const qT = rev ? main : card.front, aT = rev ? card.front : main;
+    return { q: render(qT), qSpeak: speechText(qT), qLang: rev ? lb : lf, a: render(aT) + extraHtml, aSpeak: speechText(aT), aLang: rev ? lf : lb };
   };
 
   const draw = () => {
@@ -567,9 +572,11 @@ function runImport() {
     if (type === 'cloze' && !hasCloze(front)) type = 'basic';
     const tags = iT >= 0 ? stripFormat(r[iT] || '').split(/[\s,;]+/).filter(Boolean) : [];
     const key = deck.id + '|' + plain(front).toLowerCase();
-    const existing = index.get(key);
+    // Gleiche Vorderseite – oder die vorhandene Karte entspricht der ersten Zeile (z. B. später Beispielsätze ergänzt)
+    const firstLine = front.split('\n')[0];
+    const existing = index.get(key) || (firstLine !== front ? index.get(deck.id + '|' + plain(firstLine).toLowerCase()) : null);
     if (existing && imp.dup === 'skip') { skipped++; continue; }
-    if (existing && imp.dup === 'update') { S.updateCard(existing, { back, type, tags: tags.length ? tags : existing.tags }); updated++; continue; }
+    if (existing && imp.dup === 'update') { S.updateCard(existing, { front, back, type, tags: tags.length ? tags : existing.tags }); index.set(key, existing); updated++; continue; }
     const c = S.createCard({ deckId: deck.id, front, back, type, tags });
     index.set(key, c);
     added++;
