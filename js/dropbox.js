@@ -137,3 +137,29 @@ export async function accountName() {
   const j = await api('users/get_current_account', null);
   return j?.name?.display_name || '';
 }
+
+// Ordnerinhalt → [{ name, path }] (leer, wenn der Ordner noch nicht existiert)
+export async function listFolder(path) {
+  const out = [];
+  let res = await fetch(API + 'files/list_folder', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + (await accessToken()), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+  if (res.status === 409) return out; // Ordner gibt es noch nicht
+  for (;;) {
+    if (!res.ok) throw new Error('Dropbox-Ordner nicht lesbar (' + res.status + ')');
+    const j = await res.json();
+    for (const e of j.entries) if (e['.tag'] === 'file') out.push({ name: e.name, path: e.path_display });
+    if (!j.has_more) return out;
+    res = await fetch(API + 'files/list_folder/continue', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + (await accessToken()), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cursor: j.cursor }),
+    });
+  }
+}
+
+export async function remove(path) {
+  await api('files/delete_v2', { path });
+}

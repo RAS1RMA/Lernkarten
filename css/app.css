@@ -248,3 +248,9 @@ table.preview td { white-space: pre-wrap; }
 /* Aufzählungen auf der Karte */
 .list { display: inline-block; text-align: left; margin: .2em auto; padding-left: 1.5em; }
 .list li { margin: .1em 0; }
+
+/* Sicherungen */
+.backups { list-style: none; padding: 0; margin: .8rem 0 .4rem; }
+.backups li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .5rem 0; border-top: 1px solid var(--line); }
+.backups button { min-height: 36px; padding: .3rem .7rem; font-size: .85rem; }
+.bk-more summary { cursor: pointer; color: var(--muted); margin-top: .4rem; }

@@ -1,10 +1,10 @@
 // Service Worker: App-Dateien zwischenspeichern, damit die App offline startet.
 // Bei jeder neuen Version VERSION erhöhen.
-const VERSION = 'lernkarten-v0.8.0';
+const VERSION = 'lernkarten-v0.9.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/text.js', 'js/fsrs.js', 'js/sheets.js', 'js/zip.js',
-  'js/config.js', 'js/dropbox.js', 'js/sync.js', 'js/help.js', 'js/export.js', 'js/editor.js',
+  'js/config.js', 'js/dropbox.js', 'js/sync.js', 'js/help.js', 'js/export.js', 'js/editor.js', 'js/backup.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

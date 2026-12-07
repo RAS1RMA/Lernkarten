@@ -115,8 +115,14 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
 </details>
 
 <details class="panel"><summary><b>6. Sicherung und Export</b></summary>
-  <p>Unter <b>Einstellungen → Sicherung speichern</b> entsteht eine .json-Datei mit allen Karten und dem Lernstand.
-    „Sicherung einlesen“ führt sie mit dem aktuellen Stand zusammen. Ab und zu eine Sicherung zu machen schadet nie.</p>
+  <p><b>Automatische Sicherung:</b> Einmal täglich, aber nur wenn sich etwas geändert hat, sichert die App alles –
+    alle Stapel, Karten und Lernstände. Die letzten 10 Sicherungen bleiben erhalten, ältere werden gelöscht.
+    Mit Dropbox-Verbindung liegen sie in der Dropbox unter <i>Apps/Lernkarten-RAS1RMA/Sicherungen</i>, sonst auf diesem Gerät.</p>
+  <p><b>Jetzt sichern</b> (Einstellungen → Sicherung) legt sofort eine Sicherung an, z. B. vor größeren Änderungen.</p>
+  <p><b>Wiederherstellen:</b> Setzt den kompletten Stand auf den der gewählten Sicherung zurück – auf allen Geräten.
+    Vorher wird automatisch noch eine Sicherung des aktuellen Stands angelegt („vor dem Wiederherstellen“), damit nichts verloren geht.</p>
+  <p><b>Sicherung als Datei:</b> ⬇︎ lädt eine Sicherung als .json-Datei herunter. Unter „Sicherung als Datei“ lässt sich
+    eine solche Datei auch wieder einlesen – sie wird dann mit dem aktuellen Stand zusammengeführt.</p>
   <p><b>Export als Tabelle</b> (Einstellungen oder Stapel-Einstellungen): speichert einen oder alle Stapel als Excel (.xlsx),
     LibreOffice (.ods) oder CSV – im selben Aufbau wie die Import-Vorlage, mit Farben und Schriftstilen, aber ohne Lernstand.</p>
   <ul>

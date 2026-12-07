@@ -5,9 +5,10 @@ import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 import { exportCards } from './export.js';
+import * as Backup from './backup.js';
 import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -843,11 +844,18 @@ function viewSettings() {
     <div class="panel">
       <h2 style="margin-top:0">Sicherung</h2>
       <p class="muted">${decks} Stapel · ${cards} Karten · Lernverlauf: ${S.liveLog().length} Wiederholungen</p>
-      <div class="row">
-        <button id="exp">Sicherung speichern (.json)</button>
-        <label class="btn" style="margin:0">Sicherung einlesen<input type="file" id="imp" accept=".json,application/json" hidden></label>
-      </div>
-      <p class="small muted">Beim Einlesen werden beide Stände zusammengeführt: Je Karte gilt die zuletzt geänderte Fassung, kein Lernfortschritt geht verloren.</p>
+      <p class="small muted">Gesichert wird immer alles (alle Stapel, Karten und Lernstände) – automatisch einmal täglich, wenn sich etwas geändert hat.
+        Die letzten ${Backup.KEEP} Sicherungen bleiben erhalten, <span id="bkWhere"></span>.</p>
+      <div class="row"><button id="bkNow">Jetzt sichern</button></div>
+      <ul class="backups" id="bkList"><li class="muted small">Sicherungen werden geladen …</li></ul>
+      <details class="bk-more"><summary class="small">Sicherung als Datei</summary>
+        <div class="row" style="margin-top:.6rem">
+          <button id="exp">Aktuellen Stand herunterladen (.json)</button>
+          <label class="btn" style="margin:0">Datei einlesen<input type="file" id="imp" accept=".json,application/json" hidden></label>
+        </div>
+        <p class="small muted">„Datei einlesen“ führt die Datei mit dem aktuellen Stand zusammen: Je Karte gilt die zuletzt geänderte Fassung, kein Lernfortschritt geht verloren.
+          Um zu einem früheren Stand zurückzukehren, oben eine Sicherung wiederherstellen.</p>
+      </details>
     </div>
     <div class="panel">
       <h2 style="margin-top:0">Export als Tabelle</h2>
@@ -865,6 +873,13 @@ function viewSettings() {
     </div>
     <p class="small muted">Lernkarten ${APP_VERSION} · Lernverfahren FSRS-5</p>`;
   drawDropbox();
+  drawBackups();
+  $('#bkNow').onclick = async () => {
+    $('#bkNow').disabled = true;
+    try { await Backup.create('manuell'); toast('Gesichert'); } catch (e) { toast('Sicherung fehlgeschlagen: ' + e.message); }
+    $('#bkNow').disabled = false;
+    drawBackups();
+  };
   $('#xGo').onclick = () => doExport($('#xDeck').value, $('#xFmt').value);
   $('#exp').onclick = () => {
     const blob = new Blob([JSON.stringify(S.col)], { type: 'application/json' });
@@ -877,7 +892,8 @@ function viewSettings() {
   $('#imp').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
-      const other = JSON.parse(await f.text());
+      const parsed = JSON.parse(await f.text());
+      const other = parsed.col || parsed;
       if (!other.schema || !other.cards) throw new Error('Das ist keine Lernkarten-Sicherung.');
       S.replaceCollection(S.mergeCollections(S.col, other));
       await S.flush();
@@ -887,6 +903,50 @@ function viewSettings() {
   };
 }
 
+
+// ---------- Sicherungen in den Einstellungen ----------
+const fmtStamp = (t) => new Date(t).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function drawBackups() {
+  const ul = document.getElementById('bkList');
+  if (!ul) return;
+  const w = document.getElementById('bkWhere');
+  if (w) w.textContent = Backup.where() === 'dropbox' ? 'in der Dropbox (Ordner „Sicherungen“, für alle Geräte)' : 'auf diesem Gerät (mit Dropbox-Verbindung: in der Dropbox)';
+  let list;
+  try { list = await Backup.list(); } catch (e) { ul.innerHTML = `<li class="small" style="color:var(--again)">Sicherungen nicht lesbar: ${esc(e.message)}</li>`; return; }
+  if (!document.body.contains(ul)) return;
+  ul.innerHTML = list.length ? list.map((b) => `<li data-name="${esc(b.name)}">
+      <span><b>${fmtStamp(b.t)}</b><br><span class="small muted">${Backup.KIND_LABEL[b.kind]} · ${b.decks} Stapel · ${b.cards} Karten</span></span>
+      <span class="row" style="gap:.4rem;flex-wrap:nowrap">
+        <button class="icon" data-act="dl" title="Als Datei herunterladen" aria-label="Herunterladen">⬇︎</button>
+        <button data-act="restore">Wiederherstellen</button>
+      </span></li>`).join('')
+    : '<li class="muted small">Noch keine Sicherung vorhanden.</li>';
+  ul.onclick = async (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const b = list.find((x) => x.name === btn.closest('li').dataset.name);
+    if (btn.dataset.act === 'dl') {
+      try {
+        const blob = new Blob([await Backup.read(b.name)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'Lernkarten-Sicherung-' + b.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (err) { toast('Fehler: ' + err.message); }
+      return;
+    }
+    if (!confirm(`Stand vom ${fmtStamp(b.t)} wiederherstellen (${b.decks} Stapel, ${b.cards} Karten)?\n\n`
+      + 'Alles, was seitdem dazugekommen oder geändert wurde – Karten und Lernfortschritt –, wird auf allen Geräten auf diesen Stand zurückgesetzt.\n\n'
+      + 'Der jetzige Stand wird vorher automatisch gesichert, du kannst also wieder zurück.')) return;
+    btn.disabled = true;
+    try {
+      const n = await Backup.restore(b.name);
+      toast(`Wiederhergestellt: ${n.decks} Stapel, ${n.cards} Karten`);
+      viewSettings();
+    } catch (err) { toast('Wiederherstellen fehlgeschlagen: ' + err.message); btn.disabled = false; }
+  };
+}
 
 // ---------- Dropbox in den Einstellungen ----------
 const fmtTime = (t) => t ? new Date(t).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' }) : '–';
@@ -964,6 +1024,7 @@ route();
 
 Sync.onStatus((st) => {
   drawSyncBadge(st);
+  if (st.phase === 'idle') Backup.maybeAuto().then((made) => made && drawBackups()); // nach dem Abgleich: tägliche Sicherung
   drawLockOverlay(st);
   if ((location.hash || '').startsWith('#/settings')) drawDropbox();
 });
@@ -972,7 +1033,7 @@ Sync.onRemoteData(() => {
   const h = location.hash || '#/';
   if (!/^#\/(card|new|import)/.test(h)) route();
 });
-Sync.init().catch((e) => console.warn(e));
+Sync.init().catch((e) => console.warn(e)).finally(() => { if (!Sync.isConnected()) Backup.maybeAuto().then((made) => made && drawBackups()); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const hadController = !!navigator.serviceWorker.controller;
