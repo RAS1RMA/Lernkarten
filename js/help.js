@@ -65,6 +65,9 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
     Hintergrundfarben von Zellen werden nicht übernommen.</p>
   <p><a href="vorlage/Lernkarten-Vorlage.xlsx" download>Vorlage (.xlsx)</a> · <a href="vorlage/Lernkarten-Vorlage.ods" download>Vorlage (.ods)</a>
     – mit Beispielen und Anleitung.</p>
+  <p><b>Stapel-Spalte:</b> Steht in der Datei ein Stapelname, den es noch nicht gibt, fragt die App, ob er neu angelegt
+    oder einem vorhandenen Stapel zugeordnet werden soll. Mit „Alles in einen Stapel“ wird die Spalte ganz übergangen.
+    Vor dem Import zeigt eine Vorschau, wie viele Karten neu, aktualisiert oder übersprungen werden und ob ein neuer Stapel entsteht.</p>
   <p class="muted small">Ist eine Karte mit gleicher Vorderseite schon im Stapel, kann sie übersprungen oder aktualisiert werden –
     der Lernstand bleibt dabei erhalten. Das alte Excel-Format .xls bitte vorher als .xlsx speichern.</p>
 </details>

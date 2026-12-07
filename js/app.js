@@ -8,7 +8,7 @@ import { exportCards } from './export.js';
 import * as Backup from './backup.js';
 import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.9.0';
+export const APP_VERSION = '0.9.1';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -708,7 +708,7 @@ function viewImport() {
     $('#impBody').innerHTML = '<p class="muted">Lese Datei …</p>';
     try {
       const { sheets } = await readSpreadsheet(file);
-      imp = { name: file.name, sheets, sheet: 0, header: true, roles: [], deck: '', newDeck: file.name.replace(/\.[^.]+$/, ''), defType: 'auto', dup: 'skip' };
+      imp = { name: file.name, sheets, sheet: 0, header: true, roles: [], deck: '', newDeck: file.name.replace(/\.[^.]+$/, ''), defType: 'auto', dup: 'skip', deckMode: 'col', deckMap: {} };
       imp.deck = '__new';
       guessRoles();
       drawImport();
@@ -744,12 +744,23 @@ function drawImport() {
   const decks = S.liveDecks();
   const hasDeckCol = imp.roles.includes('deck');
   const hasTypeCol = imp.roles.includes('type');
+  const useCol = hasDeckCol && imp.deckMode !== 'one';
+  const unknown = useCol ? unknownDeckNames() : [];
+  const deckOpts = (sel) => decks.map((d) => `<option value="${d.id}"${d.id === sel ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
   $('#impBody').innerHTML = `
     <div class="panel">
       ${imp.sheets.length > 1 ? `<label for="iSheet">Tabellenblatt</label><select id="iSheet">${imp.sheets.map((s, i) => `<option value="${i}"${i === imp.sheet ? ' selected' : ''}>${esc(s.name)} (${s.rows.length} Zeilen)</option>`).join('')}</select>` : ''}
       <label class="check"><input type="checkbox" id="iHead"${imp.header ? ' checked' : ''}> Erste Zeile ist Überschrift</label>
+      ${hasDeckCol ? `<div class="deck-mode">
+        <label class="check"><input type="radio" name="iMode" value="col"${useCol ? ' checked' : ''}> Stapel aus der Spalte „Stapel“ übernehmen</label>
+        <label class="check"><input type="radio" name="iMode" value="one"${useCol ? '' : ' checked'}> Alles in einen Stapel (Spalte nicht beachten)</label>
+      </div>` : ''}
+      ${unknown.length ? `<div class="deck-map"><p class="small muted">Diese Stapel aus der Datei gibt es noch nicht – neu anlegen oder einem vorhandenen zuordnen:</p>
+        ${unknown.map(([n, k], i) => `<div class="deck-map-row"><label for="iMap${i}">„${esc(n)}“ <span class="muted small">(${k} Karten)</span></label>
+          <select id="iMap${i}" data-map="${esc(n)}"><option value="__new">neu anlegen</option>${deckOpts(imp.deckMap[n])}</select></div>`).join('')}
+      </div>` : ''}
       <div class="grid2">
-        <div><label for="iDeck">${hasDeckCol ? 'Stapel, wenn die Stapel-Spalte leer ist' : 'In Stapel'}</label>
+        <div><label for="iDeck">${useCol ? 'Stapel, wenn die Stapel-Spalte leer ist' : 'In Stapel'}</label>
           <select id="iDeck"><option value="__new"${imp.deck === '__new' ? ' selected' : ''}>Neuer Stapel …</option>
           ${decks.map((d) => `<option value="${d.id}"${d.id === imp.deck ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
         <div ${imp.deck === '__new' ? '' : 'hidden'}><label for="iNew">Name des neuen Stapels</label><input type="text" id="iNew" value="${esc(imp.newDeck)}"></div>
@@ -772,15 +783,18 @@ function drawImport() {
       <tbody>${rows.slice(0, 8).map((r) => `<tr>${r.map((c) => `<td>${render(c)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>
     <p class="muted small">${rows.length} Zeilen${rows.length > 8 ? ', Vorschau zeigt die ersten 8' : ''}.</p>
-    <div class="row"><button class="primary" id="iGo" ${imp.roles.includes('front') ? '' : 'disabled'}>${rows.length} Karten importieren</button>
+    <p class="import-sum" id="iSum"></p>
+    <div class="row"><button class="primary" id="iGo" ${imp.roles.includes('front') ? '' : 'disabled'}>Importieren</button>
       ${imp.roles.includes('front') ? '' : '<span class="muted">Bitte eine Spalte als „Vorderseite“ wählen.</span>'}</div>`;
 
   const sh = $('#iSheet'); if (sh) sh.onchange = () => { imp.sheet = Number(sh.value); guessRoles(); drawImport(); };
   $('#iHead').onchange = (e) => { imp.header = e.target.checked; drawImport(); };
   $('#iDeck').onchange = (e) => { imp.deck = e.target.value; drawImport(); };
-  const nw = $('#iNew'); if (nw) nw.oninput = () => { imp.newDeck = nw.value; };
+  const nw = $('#iNew'); if (nw) nw.oninput = () => { imp.newDeck = nw.value; drawImportSum(); };
   $('#iType').onchange = (e) => { imp.defType = e.target.value; };
-  $('#iDup').onchange = (e) => { imp.dup = e.target.value; };
+  $('#iDup').onchange = (e) => { imp.dup = e.target.value; drawImportSum(); };
+  $$('input[name="iMode"]').forEach((r) => (r.onchange = () => { imp.deckMode = r.value; drawImport(); }));
+  $$('select[data-map]').forEach((m) => (m.onchange = () => { imp.deckMap[m.dataset.map] = m.value; drawImportSum(); }));
   $$('select[data-col]').forEach((s) => (s.onchange = () => {
     const i = Number(s.dataset.col);
     if (s.value) imp.roles = imp.roles.map((r, j) => (r === s.value && j !== i ? '' : r));
@@ -788,16 +802,42 @@ function drawImport() {
     drawImport();
   }));
   $('#iGo').onclick = runImport;
+  drawImportSum();
 }
-function runImport() {
+// Stapelnamen aus der Datei, die es noch nicht gibt – mit Anzahl Zeilen
+function unknownDeckNames() {
+  const iD = imp.roles.indexOf('deck');
+  const seen = new Map();
+  for (const r of importRows()) {
+    const n = stripFormat(r[iD] || '').trim();
+    if (!n || S.deckByName(n) || !(r[imp.roles.indexOf('front')] || '').trim()) continue;
+    const k = n.toLocaleLowerCase('de');
+    const e = seen.get(k) || [n, 0]; e[1]++; seen.set(k, e);
+  }
+  return [...seen.values()];
+}
+function drawImportSum() {
+  const el = $('#iSum'); if (!el) return;
+  if (!imp.roles.includes('front')) { el.textContent = ''; return; }
+  const p = processImport(true);
+  const nd = [...p.newDecks];
+  el.innerHTML = `Vorschau: <b>${p.added}</b> neu · <b>${p.updated}</b> aktualisiert · <b>${p.skipped}</b> übersprungen · `
+    + (nd.length ? `<b>neuer Stapel: ${nd.map((n) => '„' + esc(n) + '“').join(', ')}</b>` : 'kein neuer Stapel');
+}
+// dry = true: nur zählen, nichts anlegen (für die Vorschau)
+function processImport(dry) {
   const rows = importRows();
   const col = (role) => imp.roles.indexOf(role);
   const iF = col('front'), iB = col('back'), iD = col('deck'), iT = col('tags'), iK = col('type'), iC = col('created');
-  let fallbackDeck = imp.deck !== '__new' ? S.col.decks[imp.deck] : null;
-  const getFallback = () => {
-    if (!fallbackDeck) fallbackDeck = S.deckByName(imp.newDeck || 'Import') || S.createDeck(imp.newDeck || 'Import');
-    return fallbackDeck;
+  const useCol = iD >= 0 && imp.deckMode !== 'one';
+  const newDecks = new Set();
+  const deckFor = (name) => {
+    const ex = S.deckByName(name);
+    if (ex) return ex;
+    if (dry) { newDecks.add(name.trim()); return { id: 'new:' + name.trim().toLocaleLowerCase('de') }; }
+    return S.createDeck(name.trim());
   };
+  const fallback = () => (imp.deck !== '__new' && S.col.decks[imp.deck]) || deckFor(imp.newDeck.trim() || 'Import');
   // Vorhandene Vorderseiten je Stapel
   const index = new Map();
   for (const c of Object.values(S.col.cards)) if (!c.del) index.set(c.deckId + '|' + plain(c.front).toLowerCase(), c);
@@ -808,8 +848,13 @@ function runImport() {
     const front = (r[iF] || '').trim();
     if (!front) { skipped++; continue; }
     const back = iB >= 0 ? (r[iB] || '').trim() : '';
-    const deckName = iD >= 0 ? stripFormat(r[iD] || '').trim() : '';
-    const deck = deckName ? (S.deckByName(deckName) || S.createDeck(deckName)) : getFallback();
+    const deckName = useCol ? stripFormat(r[iD] || '').trim() : '';
+    let deck;
+    if (!deckName) deck = fallback();
+    else {
+      const mapped = S.deckByName(deckName) ? null : imp.deckMap[deckName];
+      deck = mapped && mapped !== '__new' && S.col.decks[mapped] ? S.col.decks[mapped] : deckFor(deckName);
+    }
     touchedDecks.add(deck.id);
     let type = iK >= 0 ? parseType(stripFormat(r[iK] || '')) : null;
     if (!type) type = imp.defType === 'auto' ? (hasCloze(front) ? 'cloze' : 'basic') : imp.defType;
@@ -822,18 +867,23 @@ function runImport() {
     if (existing && imp.dup === 'skip') { skipped++; continue; }
     const created = iC >= 0 ? parseDate(r[iC]) : null;
     if (existing && imp.dup === 'update') {
-      S.updateCard(existing, { front, back, type, tags: tags.length ? tags : existing.tags, ...(created ? { created } : {}) });
+      if (!dry) S.updateCard(existing, { front, back, type, tags: tags.length ? tags : existing.tags, ...(created ? { created } : {}) });
       index.set(key, existing); updated++; continue;
     }
-    const c = S.createCard({ deckId: deck.id, front, back, type, tags, created });
+    const c = dry ? { tags } : S.createCard({ deckId: deck.id, front, back, type, tags, created });
     index.set(key, c);
     added++;
   }
+  return { added, updated, skipped, newDecks, touchedDecks };
+}
+function runImport() {
+  const { added, updated, skipped, touchedDecks } = processImport(false);
   S.flush();
   toast(`${added} neu, ${updated} aktualisiert, ${skipped} übersprungen`);
   imp = null;
   go(touchedDecks.size === 1 ? `#/deck/${[...touchedDecks][0]}` : '#/');
 }
+
 
 // ---------- Einstellungen ----------
 function viewSettings() {
