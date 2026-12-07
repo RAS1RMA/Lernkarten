@@ -69,6 +69,8 @@ a { color: var(--accent); }
 @media (min-width: 700px) {
   .topbar { padding-top: calc(env(safe-area-inset-top) * 2 + .6rem); }
 }
+/* iPad-Fenster: Platz für die Fensterknöpfe links oben (siehe app.js) */
+.ipad-fenster .topbar { padding-left: max(3.8rem, env(safe-area-inset-left)); }
 main { max-width: 860px; margin: 0 auto; padding: 1rem max(1rem, env(safe-area-inset-left)); outline: none; }
 h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
 h2 { font-size: 1.15rem; margin: 1.5rem 0 .6rem; }

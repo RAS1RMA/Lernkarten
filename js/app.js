@@ -8,7 +8,7 @@ import { exportCards } from './export.js';
 import * as Backup from './backup.js';
 import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.9.3';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -1066,8 +1066,19 @@ const setTopbarH = () => {
   const h = document.querySelector('.topbar')?.offsetHeight;
   if (h) document.documentElement.style.setProperty('--topbar-h', h + 'px');
 };
-setTopbarH();
-window.addEventListener('resize', setTopbarH);
+// iPad als App in einem Fenster (nicht Vollbild): iPadOS legt links oben die Fensterknöpfe (●●●)
+// über die Seite. Dann bekommt die Kopfzeile links mehr Platz.
+const istIPadApp = navigator.maxTouchPoints > 1 && /iPad|Macintosh/.test(navigator.userAgent)
+  && (navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+const setWindowed = () => {
+  if (!istIPadApp) return;
+  const sw = screen.width, sh = screen.height, w = innerWidth, h = innerHeight;
+  const voll = (Math.abs(w - sw) <= 2 && Math.abs(h - sh) <= 2) || (Math.abs(w - sh) <= 2 && Math.abs(h - sw) <= 2);
+  document.documentElement.classList.toggle('ipad-fenster', !voll);
+};
+const onResize = () => { setWindowed(); setTopbarH(); };
+onResize();
+window.addEventListener('resize', onResize);
 window.addEventListener('pagehide', () => S.flush());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') S.flush(); });
 route();
