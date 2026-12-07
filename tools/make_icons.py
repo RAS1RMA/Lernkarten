@@ -58,9 +58,35 @@ def make(size, path, ss=3):
         f.write(png)
 
 
+LABEL = 'RMA'
+FONT = '/System/Library/Fonts/HelveticaNeue.ttc'
+
+
+def add_label(path):
+    """Kleines „RMA“ rechts unten (braucht Pillow; iOS rundet die Ecken, daher etwas eingerückt)."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        print('Pillow fehlt – Symbol ohne Beschriftung')
+        return
+    img = Image.open(path).convert('RGB')
+    w, h = img.size
+    scale = 4  # für glatte Kanten groß zeichnen, dann verkleinern
+    big = img.resize((w * scale, h * scale), Image.LANCZOS)
+    d = ImageDraw.Draw(big)
+    font = ImageFont.truetype(FONT, int(h * 0.095 * scale), index=1)  # Helvetica Neue Bold
+    box = d.textbbox((0, 0), LABEL, font=font)
+    tw, th = box[2] - box[0], box[3] - box[1]
+    x = int(w * 0.87 * scale) - tw - box[0]
+    y = int(h * 0.885 * scale) - th - box[1]
+    d.text((x, y), LABEL, font=font, fill=(255, 255, 255))
+    big.resize((w, h), Image.LANCZOS).save(path, optimize=True)
+
+
 if __name__ == '__main__':
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons')
     os.makedirs(out, exist_ok=True)
     for s in (180, 192, 512):
         make(s, os.path.join(out, f'icon-{s}.png'))
+        add_label(os.path.join(out, f'icon-{s}.png'))
         print('icon', s)
