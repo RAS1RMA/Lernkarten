@@ -32,7 +32,7 @@ const FURI_SPACE_RE = /([ 　])([^\s<>\[\]]+)\[([^\[\]<>\n]+)\]/g;
 const FURI_KANJI_RE = new RegExp(`([${KANJI}]+)\\[([^\\[\\]<>\\n]+)\\]`, 'g');
 
 // Kanji gefärbt/fett, Lesung danach: <span …>日本</span>[にほん] → Lesung trotzdem über die Kanji
-const FURI_TAG_RE = new RegExp(`([${KANJI}]+)((?:</span>|</b>)+)\\[([^\\[\\]<>\\n]+)\\]`, 'g');
+const FURI_TAG_RE = new RegExp(`([${KANJI}]+)((?:</span>|</b>|</i>|</u>|</s>)+)\\[([^\\[\\]<>\\n]+)\\]`, 'g');
 
 function renderFurigana(html) {
   html = html.replace(FURI_TAG_RE, (_, base, tags, reading) => `<ruby>${base}<rt>${reading}</rt></ruby>${tags}`);
@@ -49,7 +49,7 @@ const BOLD_RE = /\*\*([^*\n][^*]*?)\*\*/g;
 const ITALIC_RE = /\*([^*\n]+?)\*/g;
 const UNDER_RE = /__([^_\n][^_]*?)__/g;
 const STRIKE_RE = /~~([^~\n][^~]*?)~~/g;
-function renderFormat(html) {
+export function renderFormat(html) {
   let prev;
   do { prev = html; html = html.replace(COLOR_RE, (_, c, t) => `<span class="fc-${c === 'gruen' ? 'grün' : c}">${t}</span>`); } while (html !== prev);
   return html.replace(BOLD_RE, '<b>$1</b>').replace(ITALIC_RE, '<i>$1</i>').replace(UNDER_RE, '<u>$1</u>').replace(STRIKE_RE, '<s>$1</s>');
@@ -67,7 +67,36 @@ export function render(text, opts = {}) {
   else html = html.replace(CLOZE_RE, (_, n, answer) => answer);
   html = renderFormat(html); // Lücken innerhalb von Farbe
   html = renderFurigana(html);
-  return html.replace(/\r?\n/g, '<br>');
+  return renderLines(html);
+}
+
+// ---------- Zeilen und Aufzählungen ----------
+// Zeilen, die mit „1. “ bzw. „1) “ beginnen → nummerierte Liste; mit „- “ oder „• “ → Punkt-Liste
+export const OL_RE = /^(\d+)[.)][ \u00a0]+(.*)$/;
+export const UL_RE = /^[-•][ \u00a0]+(.*)$/;
+export function renderLines(html) {
+  const lines = html.split(/\r?\n/);
+  const parts = []; // { list: true, html } oder { html }
+  for (let i = 0; i < lines.length;) {
+    const ol = lines[i].match(OL_RE), ul = !ol && lines[i].match(UL_RE);
+    if (!ol && !ul) { parts.push({ html: lines[i] }); i++; continue; }
+    const re = ol ? OL_RE : UL_RE, items = [];
+    while (i < lines.length && re.test(lines[i]) && !(ol && UL_RE.test(lines[i]))) {
+      const m = lines[i].match(re);
+      items.push(ol ? m[2] : m[1]);
+      i++;
+    }
+    const start = ol ? Number(ol[1]) : 1;
+    parts.push({ list: true, html: ol
+      ? `<ol class="list"${start !== 1 ? ` start="${start}"` : ''}>${items.map((x) => `<li>${x}</li>`).join('')}</ol>`
+      : `<ul class="list">${items.map((x) => `<li>${x}</li>`).join('')}</ul>` });
+  }
+  let out = '';
+  parts.forEach((p, i) => {
+    if (i && !p.list && !parts[i - 1].list) out += '<br>';
+    out += p.html;
+  });
+  return out;
 }
 
 // Text zum Vorlesen: ohne Lesungen und Markierungen.

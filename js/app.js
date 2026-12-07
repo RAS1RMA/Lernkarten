@@ -5,8 +5,9 @@ import { readSpreadsheet } from './sheets.js';
 import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 import { exportCards } from './export.js';
+import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.7.6';
+export const APP_VERSION = '0.8.0';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -63,20 +64,6 @@ function doExport(deckId, format) {
 }
 
 const TYPE_LABEL = { basic: 'Normal', reverse: 'Normal + Umkehrkarte', cloze: 'Lückentext' };
-
-// Text in einem Eingabefeld ersetzen, so dass Cmd+Z / Strg+Z es rückgängig machen kann
-function replaceRange(ta, a, z, text) {
-  ta.focus();
-  ta.setSelectionRange(a, z);
-  let ok = false;
-  try { ok = document.execCommand('insertText', false, text); } catch { ok = false; }
-  if (!ok || ta.value.slice(a, a + text.length) !== text) ta.setRangeText(text, a, z, 'end');
-}
-function withoutColors(t) {
-  let prev;
-  do { prev = t; t = t.replace(/\{(rot|orange|gelb|grün|gruen|blau|lila|grau):([^{}]*?)\}/g, '$2'); } while (t !== prev);
-  return t;
-}
 
 // ---------- Lern-Warteschlange ----------
 // revDir: 'both' | 'f' (nur Vorderseite → Rückseite) | 'r' (nur Rückseite → Vorderseite)
@@ -452,22 +439,25 @@ function viewCard(cardId, deckIdForNew) {
         <div><label for="cDeck">Stapel</label><select id="cDeck">${decks.map((d) => `<option value="${d.id}"${d.id === deckId ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
         <div><label for="cType">Kartenart</label><select id="cType">${Object.entries(TYPE_LABEL).map(([k, l]) => `<option value="${k}"${k === type ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       </div>
-      <div class="row" style="align-items:end"><label for="cFront" id="lFront" style="flex:1">Vorderseite</label>
-        <button class="icon" id="clozeBtn" type="button" title="Markierten Text zur Lücke machen">[…] Lücke</button></div>
-      <div class="fmt-bar" id="fmtBar" aria-label="Formatierung">
-        <button type="button" data-fmt="bold" title="Fett"><b>F</b></button>
-        <button type="button" data-fmt="italic" title="Kursiv"><i style="font-family:Georgia,serif">K</i></button>
-        <button type="button" data-fmt="underline" title="Unterstrichen"><u>U</u></button>
+      <div class="fmt-bar" id="fmtBar" aria-label="Formatierung für Vorder- und Rückseite">
+        <button type="button" data-fmt="bold" title="Fett (⌘B)"><b>F</b></button>
+        <button type="button" data-fmt="italic" title="Kursiv (⌘I)"><i style="font-family:Georgia,serif">K</i></button>
+        <button type="button" data-fmt="underline" title="Unterstrichen (⌘U)"><u>U</u></button>
         <button type="button" data-fmt="strike" title="Durchgestrichen"><s>S</s></button>
+        <button type="button" data-fmt="ol" title="Nummerierte Aufzählung" aria-label="Nummerierte Aufzählung">1.</button>
+        <button type="button" data-fmt="ul" title="Punkt-Aufzählung" aria-label="Punkt-Aufzählung">•</button>
+        <span class="fmt-sep"></span>
         ${COLORS.map((c) => `<button type="button" class="swatch fc-${c}" data-fmt="${c}" title="${c}" aria-label="Farbe ${c}"></button>`).join('')}
         <button type="button" class="swatch none" data-fmt="none" title="Farbe entfernen" aria-label="Farbe entfernen"></button>
       </div>
-      <textarea id="cFront">${esc(card ? card.front : '')}</textarea>
-      <label for="cBack" id="lBack">Rückseite</label>
-      <textarea id="cBack">${esc(card ? card.back : '')}</textarea>
+      <div class="row" style="align-items:end"><label id="lFront" style="flex:1">Vorderseite</label>
+        <button class="icon" id="clozeBtn" type="button" title="Markierten Text zur Lücke machen">[…] Lücke</button></div>
+      <div class="editor" id="cFront" role="textbox" aria-multiline="true" aria-labelledby="lFront">${markupToHtml(card ? card.front : '')}</div>
+      <label id="lBack">Rückseite</label>
+      <div class="editor" id="cBack" role="textbox" aria-multiline="true" aria-labelledby="lBack">${markupToHtml(card ? card.back : '')}</div>
       <label for="cTags">Tags (durch Leerzeichen getrennt)</label>
       <input type="text" id="cTags" value="${esc(card ? (card.tags || []).join(' ') : '')}">
-      <p class="small muted">Furigana: <code>日本語[にほんご]</code> · Lückentext: <code>{{c1::Antwort}}</code> oder <code>{{c1::Antwort::Hinweis}}</code> · Farbe: <code>{rot:Text}</code> · Fett: <code>**Text**</code></p>
+      <p class="small muted">Furigana: Lesung in eckigen Klammern hinter die Kanji, z. B. <code>日本語[にほんご]</code> – erscheint in der Vorschau über den Kanji. Lückentext: <code>{{c1::Antwort}}</code> oder <code>{{c1::Antwort::Hinweis}}</code>.</p>
       <h2>Vorschau</h2>
       <div class="study-card" id="prev" style="font-size:1.2rem;min-height:6rem"></div>
       ${card ? cardInfo(card) : ''}
@@ -488,7 +478,7 @@ function viewCard(cardId, deckIdForNew) {
     drawPreview();
   };
   const drawPreview = () => {
-    const t = $('#cType').value, f = $('#cFront').value, b = $('#cBack').value;
+    const t = $('#cType').value, f = htmlToMarkup($('#cFront')), b = htmlToMarkup($('#cBack'));
     if (t === 'cloze') {
       const n = clozeNumbers(f)[0] || 1;
       $('#prev').innerHTML = `<div>${render(f, { cloze: n, reveal: true })}</div>${b ? `<div class="extra">${render(b)}</div>` : ''}`;
@@ -498,52 +488,43 @@ function viewCard(cardId, deckIdForNew) {
     }
   };
   $('#cType').onchange = updateLabels;
-  $('#cFront').oninput = drawPreview;
-  $('#cBack').oninput = drawPreview;
+  setupEditor($('#cFront'), drawPreview);
+  setupEditor($('#cBack'), drawPreview);
   updateLabels();
 
   // Formatierung auf die Markierung im zuletzt benutzten Feld anwenden
-  let lastTa = $('#cFront');
-  $('#cFront').onfocus = () => { lastTa = $('#cFront'); };
-  $('#cBack').onfocus = () => { lastTa = $('#cBack'); };
+  let lastEd = $('#cFront');
+  $('#cFront').addEventListener('focus', () => { lastEd = $('#cFront'); });
+  $('#cBack').addEventListener('focus', () => { lastEd = $('#cBack'); });
   $$('#fmtBar button').forEach((b) => {
     b.onmousedown = (e) => e.preventDefault(); // Markierung nicht verlieren
     b.onclick = () => {
-      const ta = lastTa;
-      let { selectionStart: a, selectionEnd: z, value } = ta;
-      const f = b.dataset.fmt;
-      const MARK = { bold: '**', italic: '*', underline: '__', strike: '~~' };
-      if (!MARK[f]) {
-        // Farbe: eine Farbe, die die Markierung schon umschließt, mit ersetzen
-        const m = value.slice(0, a).match(/\{(rot|orange|gelb|grün|gruen|blau|lila|grau):$/);
-        if (m && value.slice(z, z + 1) === '}') { a -= m[0].length; z += 1; }
-      }
-      let sel = value.slice(a, z);
-      if (!MARK[f]) sel = withoutColors(sel);
-      if (!sel && f === 'none') return;
-      sel = sel || 'Text';
-      const wrapped = MARK[f] ? MARK[f] + sel + MARK[f] : f === 'none' ? sel : `{${f}:${sel}}`;
-      replaceRange(ta, a, z, wrapped);
-      ta.setSelectionRange(a, a + wrapped.length);
+      // Feld mit der aktuellen Markierung, sonst das zuletzt benutzte
+      const anchor = window.getSelection().anchorNode;
+      const target = [$('#cFront'), $('#cBack')].find((ed) => anchor && ed.contains(anchor)) || lastEd;
+      applyFormat(target, b.dataset.fmt);
       drawPreview();
     };
   });
 
+  $('#clozeBtn').onmousedown = (e) => e.preventDefault();
   $('#clozeBtn').onclick = () => {
-    const ta = $('#cFront');
-    const { selectionStart: a, selectionEnd: b, value } = ta;
-    const n = (Math.max(0, ...clozeNumbers(value)) || 0) + 1;
-    const sel = value.slice(a, b) || '…';
-    replaceRange(ta, a, b, `{{c${n}::${sel}}}`);
+    const ed = $('#cFront');
+    const selObj = window.getSelection();
+    const inside = selObj.rangeCount && ed.contains(selObj.getRangeAt(0).commonAncestorContainer);
+    if (!inside) ed.focus();
+    const n = (Math.max(0, ...clozeNumbers(htmlToMarkup(ed))) || 0) + 1;
+    const sel = (inside && selObj.toString()) || '…';
+    document.execCommand('insertText', false, `{{c${n}::${sel}}}`);
     drawPreview();
   };
 
   const collect = () => {
     let t = $('#cType').value;
-    const front = $('#cFront').value.trim();
+    const front = htmlToMarkup($('#cFront')).trim();
     if (!front) { toast('Die Vorderseite ist leer.'); return null; }
     if (t === 'cloze' && !hasCloze(front)) { toast('Lückentext braucht mindestens eine Lücke {{c1::…}}'); return null; }
-    return { deckId: $('#cDeck').value, type: t, front, back: $('#cBack').value.trim(), tags: $('#cTags').value.split(/[\s,;]+/).filter(Boolean) };
+    return { deckId: $('#cDeck').value, type: t, front, back: htmlToMarkup($('#cBack')).trim(), tags: $('#cTags').value.split(/[\s,;]+/).filter(Boolean) };
   };
   $('#cSave').onclick = () => {
     const data = collect(); if (!data) return;
@@ -555,7 +536,7 @@ function viewCard(cardId, deckIdForNew) {
     const data = collect(); if (!data) return;
     S.createCard(data);
     toast('Karte hinzugefügt');
-    $('#cFront').value = ''; $('#cBack').value = ''; $('#cFront').focus(); drawPreview();
+    $('#cFront').innerHTML = ''; $('#cBack').innerHTML = ''; $('#cFront').focus(); drawPreview();
   };
   if (card) {
     $('#cDel').onclick = () => { if (confirm('Karte löschen?')) { S.deleteCard(card); toast('Karte gelöscht'); go(`#/deck/${card.deckId}`); } };

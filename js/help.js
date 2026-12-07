@@ -30,14 +30,16 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
   <h3>Zusatzinfo auf der Rückseite</h3>
   <p>Alles, was auf der Rückseite <b>nach einer Leerzeile</b> steht, ist Zusatzinfo – z. B. Beispielsätze. Sie erscheint immer erst
     mit der Antwort, auch bei Umkehrkarten. So verrät ein japanischer Beispielsatz bei „Deutsch → Japanisch“ nicht die Lösung.</p>
-  <h3>Farbe und Schriftstil</h3>
-  <p>Im Karten-Editor Text markieren und oben auf <b>F</b> (fett), <i>K</i> (kursiv), <u>U</u> (unterstrichen),
-    <s>S</s> (durchgestrichen) oder ein Farbfeld tippen. Das Feld mit dem roten Strich entfernt die Farbe wieder.
-    ⌘Z bzw. Strg+Z macht auch diese Änderungen rückgängig. Im Text sieht das so aus:
-    <code>{rot:Verb}</code> → <span class="fc-rot">Verb</span>, <code>**fett**</code> → <b>fett</b>,
-    <code>*kursiv*</code> → <i>kursiv</i>, <code>__unterstrichen__</code> → <u>unterstrichen</u>,
-    <code>~~durchgestrichen~~</code> → <s>durchgestrichen</s>.
+  <h3>Farbe, Schriftstil und Aufzählungen</h3>
+  <p>Im Karten-Editor Text markieren und in der Leiste über „Vorderseite“ auf <b>F</b> (fett), <i>K</i> (kursiv),
+    <u>U</u> (unterstrichen), <s>S</s> (durchgestrichen) oder ein Farbfeld tippen – die Formatierung ist sofort im Text zu sehen.
+    Die Leiste gilt für das Feld, in dem gerade die Schreibmarke steht (Vorder- oder Rückseite).
+    <b>1.</b> macht eine nummerierte, <b>•</b> eine Punkt-Aufzählung; zweimal Eingabe beendet die Aufzählung.
+    Das Feld mit dem roten Strich entfernt die Farbe. ⌘Z bzw. Strg+Z macht Änderungen rückgängig, ⌘B/⌘I/⌘U gehen auch.
     Farben: rot, orange, gelb, grün, blau, lila, grau – im hellen und dunklen Modus gut lesbar.</p>
+  <p class="small muted">In Tabellen (Import/Export) werden echte Schriftfarben und -stile übernommen. Wer lieber tippt, kann auch
+    Kurzschreibweisen verwenden: <code>{rot:Text}</code>, <code>**fett**</code>, <code>*kursiv*</code>,
+    <code>__unterstrichen__</code>, <code>~~durchgestrichen~~</code>, Zeilen mit <code>1. </code> bzw. <code>- </code> am Anfang = Aufzählung.</p>
   <h3>Furigana (Lesehilfe über Kanji)</h3>
   <p>Lesung in eckigen Klammern direkt hinter die Kanji schreiben: <code>日本語[にほんご]</code> →
     <ruby>日本語<rt>にほんご</rt></ruby>. Mitten im Text kann die Lesung auch für ein ganzes Wort gelten – dann ein Leerzeichen davor: <code>… お茶[おちゃ]</code>.

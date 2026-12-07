@@ -228,3 +228,23 @@ table.preview td { white-space: pre-wrap; }
 .custom-bar[hidden] { display: none; }
 
 .btn.disabled { opacity: .5; pointer-events: none; }
+
+/* Editor mit direkter Formatierung */
+.editor { font: inherit; width: 100%; min-height: 4.8rem; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--edge);
+  background: var(--field); color: var(--text); line-height: 1.55; overflow-wrap: anywhere; outline: none; cursor: text; }
+.editor:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.editor ol, .editor ul { margin: .2rem 0; padding-left: 1.6rem; }
+.editor font[color="#000001"] { color: inherit; }
+.editor font[color="#c0392b"] { color: #c0392b; } .editor font[color="#c25e00"] { color: #c25e00; } .editor font[color="#a07800"] { color: #a07800; }
+.editor font[color="#1e8449"] { color: #1e8449; } .editor font[color="#1f5fbf"] { color: #1f5fbf; } .editor font[color="#7d3c98"] { color: #7d3c98; }
+.editor font[color="#707070"] { color: #707070; }
+@media (prefers-color-scheme: dark) {
+  .editor font[color="#c0392b"] { color: #ff7b6b; } .editor font[color="#c25e00"] { color: #ffa25c; } .editor font[color="#a07800"] { color: #f4d03f; }
+  .editor font[color="#1e8449"] { color: #5fd38d; } .editor font[color="#1f5fbf"] { color: #7fb2ff; } .editor font[color="#7d3c98"] { color: #c79bff; }
+  .editor font[color="#707070"] { color: #a0a0a0; }
+}
+.fmt-bar { margin: 1rem 0 .1rem; }
+.fmt-sep { width: .4rem; }
+/* Aufzählungen auf der Karte */
+.list { display: inline-block; text-align: left; margin: .2em auto; padding-left: 1.5em; }
+.list li { margin: .1em 0; }
