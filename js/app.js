@@ -6,7 +6,7 @@ import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 import { exportCards } from './export.js';
 
-export const APP_VERSION = '0.7.5';
+export const APP_VERSION = '0.7.6';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
