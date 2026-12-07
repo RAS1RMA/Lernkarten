@@ -226,3 +226,5 @@ table.preview td { white-space: pre-wrap; }
 .st-label.st-young { color: var(--st-young); } .st-label.st-mature { color: var(--st-mature); }
 .custom-bar { margin: -.2rem 0 .6rem; }
 .custom-bar[hidden] { display: none; }
+
+.btn.disabled { opacity: .5; pointer-events: none; }

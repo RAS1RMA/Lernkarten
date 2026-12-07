@@ -90,7 +90,7 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
     (Gedächtnis hält mindestens 3 Wochen) sind. In der Kartenliste steht bei jeder Karte ihr Stand und wann sie wiederkommt.
     „Schwierig“ heißt: schon mehrmals vergessen.</p>
   <p><b>Gezielt lernen</b>: In der Kartenliste über das Filter-Menü (z. B. „Neu (nicht gelernt)“ oder „Schwierig“) oder die Suche
-    Karten eingrenzen und „Diese lernen“ tippen – oder mit „Auswählen“ einzelne Karten markieren und „Lernen“.
+    Karten eingrenzen und oben auf „… Karten lernen“ tippen (der Lernen-Knopf fragt bei aktivem Filter nur die angezeigten Karten ab) – oder mit „Auswählen“ einzelne Karten markieren und „Lernen“.
     Diese Karten kommen dann sofort dran, unabhängig vom Tageslimit und vom Fälligkeitsdatum. Die Bewertungen zählen normal
     für den Lernplan; „Nochmal“ bringt die Karte ein paar Karten später erneut.</p>
 </details>

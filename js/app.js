@@ -6,7 +6,7 @@ import * as Sync from './sync.js';
 import { HELP_HTML } from './help.js';
 import { exportCards } from './export.js';
 
-export const APP_VERSION = '0.7.3';
+export const APP_VERSION = '0.7.4';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -228,7 +228,7 @@ function viewDeck(id) {
   const c = counts(d);
   view.innerHTML = `
     <div class="row"><h1>${esc(d.name)}</h1><span class="spacer"></span>
-      <a class="btn primary" href="#/learn/${d.id}">Lernen</a>
+      <a class="btn primary" id="learnBtn" href="#/learn/${d.id}">Lernen</a>
     </div>
     <p class="muted"><span class="c-new">${c.new} neu</span> · <span class="c-learn">${c.learn} lernen</span> · <span class="c-due">${c.due} fällig</span> · ${S.cardsOfDeck(d.id).length} Karten</p>
     <div id="progress"></div>
@@ -269,7 +269,7 @@ function viewDeck(id) {
         ${Object.entries(SORTS).map(([k, [label]]) => `<option value="${k}"${k === sortOf(d.id) ? ' selected' : ''}>${label}</option>`).join('')}
       </select>
     </div>
-    <div class="row custom-bar" id="customBar" hidden><span id="customInfo" class="small muted"></span><span class="spacer"></span><button id="customGo">Diese lernen</button></div>
+    <div class="row custom-bar" id="customBar" hidden><span id="customInfo" class="small muted"></span></div>
     <div class="panel sel-bar" id="selBar" hidden>
       <div class="row">
         <b id="selCount">0 ausgewählt</b><span class="spacer"></span>
@@ -327,9 +327,16 @@ function viewDeck(id) {
     $('#selToggle').textContent = selecting ? 'Fertig' : 'Auswählen';
     $('#selCount').textContent = `${selected.size} ausgewählt`;
     $('#selDel').disabled = $('#selMove').disabled = $('#selLearn').disabled = !selected.size;
-    const filtered = $('#filter').value !== 'all' || q;
-    $('#customBar').hidden = selecting || !filtered || !shown.length;
-    $('#customInfo').textContent = `${shown.length} ${shown.length === 1 ? 'Karte' : 'Karten'} im Filter`;
+    // Filter oder Suche aktiv: „Lernen“ fragt nur die angezeigten Karten ab
+    const filtered = !!($('#filter').value !== 'all' || q);
+    const lb = $('#learnBtn');
+    lb.textContent = filtered ? `${shown.length} ${shown.length === 1 ? 'Karte' : 'Karten'} lernen` : 'Lernen';
+    lb.classList.toggle('disabled', filtered && !shown.length);
+    lb.onclick = filtered ? (e) => { e.preventDefault(); if (shown.length) startCustom(d, shown); } : null;
+    $('#customBar').hidden = selecting || !filtered;
+    $('#customInfo').textContent = shown.length
+      ? `Filter aktiv: „Lernen“ fragt nur diese ${shown.length} ${shown.length === 1 ? 'Karte' : 'Karten'} ab – sofort, unabhängig vom Tageslimit.`
+      : 'Keine Karten im Filter.';
   };
   list.onclick = (e) => {
     if (!selecting) return;
@@ -347,7 +354,6 @@ function viewDeck(id) {
     $('#sort').onchange();
   };
   $('#filter').onchange = () => { sessionStorage.setItem('filter:' + d.id, $('#filter').value); draw(); };
-  $('#customGo').onclick = () => startCustom(d, shown);
   $('#selLearn').onclick = () => startCustom(d, shown.filter((k) => selected.has(k.id)));
   $('#selToggle').onclick = () => { selecting = !selecting; selected.clear(); draw(); };
   $('#selAll').onclick = () => { shown.slice(0, 500).forEach((k) => selected.add(k.id)); draw(); };
