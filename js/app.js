@@ -8,7 +8,7 @@ import { exportCards } from './export.js';
 import * as Backup from './backup.js';
 import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.9.1';
+export const APP_VERSION = '0.9.2';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];

@@ -64,6 +64,11 @@ a { color: var(--accent); }
 .brand { font-weight: 700; font-size: 1.1rem; text-decoration: none; color: var(--text); }
 .topbar nav { display: flex; gap: 1rem; }
 .topbar nav a { text-decoration: none; font-weight: 500; }
+/* iPad als App: iPadOS legt unter die Statusleiste einen Unschärfe-Verlauf, der weiter reicht als der
+   Sicherheitsabstand. Kopfzeile dort tiefer setzen. Ohne Statusleiste (Browser, Mac) ist der Abstand 0. */
+@media (min-width: 700px) {
+  .topbar { padding-top: calc(env(safe-area-inset-top) * 2 + .6rem); }
+}
 main { max-width: 860px; margin: 0 auto; padding: 1rem max(1rem, env(safe-area-inset-left)); outline: none; }
 h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
 h2 { font-size: 1.15rem; margin: 1.5rem 0 .6rem; }
