@@ -89,6 +89,7 @@ lässt sich wie eine App installieren und funktioniert auch offline.</p>
     Ein neuer Lerntag beginnt um 4 Uhr früh.</p>
   <p>🔊 liest die Karte vor (Sprache in den Stapel-Einstellungen wählen, dort auch „Automatisch vorlesen“).
     ✎ bearbeitet die aktuelle Karte, ↶ macht die letzte Bewertung rückgängig.</p>
+  <p class="muted small">Auf Tablet und Smartphone: Karte nach links oder nach oben wischen = Antwort zeigen.</p>
   <p class="muted small">Tastatur: Leertaste = Antwort zeigen bzw. „Gut“, 1–4 = Bewertung, Z = rückgängig, V = vorlesen.</p>
   <p><b>Lernfortschritt</b>: Im Stapel zeigt ein Balken, wie viele Karten <span class="c-new">neu</span>, in der
     <span class="c-learn">Lernphase</span>, <span style="color:var(--hard)">fällig</span>, gelernt oder <b>gefestigt</b>

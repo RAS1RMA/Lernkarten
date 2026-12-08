@@ -8,7 +8,7 @@ import { exportCards } from './export.js';
 import * as Backup from './backup.js';
 import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.9.3';
+export const APP_VERSION = '0.9.4';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -670,8 +670,42 @@ function viewLearn(deckId, cust = null) {
     else if (e.key === 'z' || e.key === 'Z') undo();
     else if (e.key === 'v' || e.key === 'V') { const s = item && sides(item); if (s) speak(revealed ? s.aSpeak : s.qSpeak, revealed ? s.aLang : s.qLang); }
   };
+  // Wischen nach links oder oben = Antwort zeigen
+  let t0 = null;
+  const cardEl = () => document.querySelector('.study-card');
+  const onTouchStart = (e) => {
+    t0 = null;
+    if (revealed || e.touches.length !== 1 || e.target.closest('button, a, input, textarea, select')) return;
+    if (!e.target.closest('.study-card, .show-bar')) return;
+    t0 = { x: e.touches[0].clientX, y: e.touches[0].clientY, sy: scrollY };
+  };
+  const onTouchMove = (e) => {
+    if (!t0) return;
+    const dx = Math.min(0, e.touches[0].clientX - t0.x), dy = Math.min(0, e.touches[0].clientY - t0.y);
+    const el = cardEl();
+    if (el) el.style.transform = `translate(${Math.max(dx * 0.3, -40)}px, ${Math.max(dy * 0.3, -40)}px)`;
+  };
+  const onTouchEnd = (e) => {
+    const el = cardEl(); if (el) el.style.transform = '';
+    if (!t0) return;
+    const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+    const scrolled = Math.abs(scrollY - t0.sy) > 5;
+    t0 = null;
+    if (scrolled || revealed) return;
+    if ((dx < -50 && Math.abs(dx) > Math.abs(dy) * 1.2) || (dy < -50 && Math.abs(dy) > Math.abs(dx) * 1.2)) reveal();
+  };
   document.addEventListener('keydown', onKey);
-  cleanup = () => document.removeEventListener('keydown', onKey);
+  document.addEventListener('touchstart', onTouchStart, { passive: true });
+  document.addEventListener('touchmove', onTouchMove, { passive: true });
+  document.addEventListener('touchend', onTouchEnd);
+  document.addEventListener('touchcancel', onTouchEnd);
+  cleanup = () => {
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('touchstart', onTouchStart);
+    document.removeEventListener('touchmove', onTouchMove);
+    document.removeEventListener('touchend', onTouchEnd);
+    document.removeEventListener('touchcancel', onTouchEnd);
+  };
   showNext();
 }
 
