@@ -8,7 +8,7 @@ import { exportCards } from './export.js';
 import * as Backup from './backup.js';
 import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.9.4';
+export const APP_VERSION = '0.9.5';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -595,7 +595,7 @@ function viewLearn(deckId, cust = null) {
           <button class="icon" id="undo" ${undoStack.length ? '' : 'disabled'} title="Rückgängig (Z)">↶</button>
           <a class="btn icon" href="#/card/${card.id}" title="Karte bearbeiten">✎</a>
         </div>
-        <div class="study-card ${furiClass}">
+        <div class="study-card ${furiClass}${revealed ? '' : ' frage'}">
           <div>${revealed && s.cloze ? s.a : s.q} ${s.qSpeak ? `<button class="speak" id="sayQ" aria-label="Vorlesen">🔊</button>` : ''}</div>
           ${revealed && !s.cloze ? `<hr><div>${s.a} ${s.aSpeak ? `<button class="speak" id="sayA" aria-label="Vorlesen">🔊</button>` : ''}</div>` : ''}
         </div>
@@ -670,33 +670,63 @@ function viewLearn(deckId, cust = null) {
     else if (e.key === 'z' || e.key === 'Z') undo();
     else if (e.key === 'v' || e.key === 'V') { const s = item && sides(item); if (s) speak(revealed ? s.aSpeak : s.qSpeak, revealed ? s.aLang : s.qLang); }
   };
-  // Wischen nach links oder oben = Antwort zeigen
+  // Wischen nach links oder oben = Antwort zeigen.
+  // Die Karte folgt dem Finger; nach dem Loslassen gleitet sie hinaus und die Antwort gleitet von der
+  // Gegenseite herein. Zu kurz gewischt: Karte federt zurück.
   let t0 = null;
+  const SCHWELLE = 60;
   const cardEl = () => document.querySelector('.study-card');
+  const lage = (el, x, y) => {
+    el.style.transform = `translate(${x}px, ${y}px)`;
+    el.style.opacity = String(Math.max(0.35, 1 - (Math.abs(x) + Math.abs(y)) / 450));
+  };
   const onTouchStart = (e) => {
     t0 = null;
     if (revealed || e.touches.length !== 1 || e.target.closest('button, a, input, textarea, select')) return;
     if (!e.target.closest('.study-card, .show-bar')) return;
-    t0 = { x: e.touches[0].clientX, y: e.touches[0].clientY, sy: scrollY };
+    const el = cardEl(); if (!el) return;
+    el.getAnimations?.().forEach((an) => an.cancel());
+    el.style.transition = 'none';
+    t0 = { x: e.touches[0].clientX, y: e.touches[0].clientY, achse: null, dx: 0, dy: 0 };
   };
   const onTouchMove = (e) => {
     if (!t0) return;
-    const dx = Math.min(0, e.touches[0].clientX - t0.x), dy = Math.min(0, e.touches[0].clientY - t0.y);
-    const el = cardEl();
-    if (el) el.style.transform = `translate(${Math.max(dx * 0.3, -40)}px, ${Math.max(dy * 0.3, -40)}px)`;
+    const t = e.touches[0];
+    t0.dx = t.clientX - t0.x; t0.dy = t.clientY - t0.y;
+    if (!t0.achse && Math.hypot(t0.dx, t0.dy) > 8) t0.achse = Math.abs(t0.dx) > Math.abs(t0.dy) ? 'x' : 'y';
+    if (!t0.achse) return;
+    e.preventDefault(); // kein Scrollen/Zurückfedern der Seite während der Geste
+    const el = cardEl(); if (!el) return;
+    // nur in Richtung links bzw. oben mitgehen, in die Gegenrichtung stark gebremst
+    const d = t0.achse === 'x' ? t0.dx : t0.dy;
+    const v = d < 0 ? d : d * 0.15;
+    lage(el, t0.achse === 'x' ? v : 0, t0.achse === 'y' ? v : 0);
   };
-  const onTouchEnd = (e) => {
-    const el = cardEl(); if (el) el.style.transform = '';
+  const onTouchEnd = () => {
     if (!t0) return;
-    const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
-    const scrolled = Math.abs(scrollY - t0.sy) > 5;
-    t0 = null;
-    if (scrolled || revealed) return;
-    if ((dx < -50 && Math.abs(dx) > Math.abs(dy) * 1.2) || (dy < -50 && Math.abs(dy) > Math.abs(dx) * 1.2)) reveal();
+    const g = t0; t0 = null;
+    const el = cardEl(); if (!el) return;
+    const d = g.achse === 'x' ? g.dx : g.achse === 'y' ? g.dy : 0;
+    if (revealed || d > -SCHWELLE) {
+      el.style.transition = 'transform .3s cubic-bezier(.2,.8,.3,1.2), opacity .3s';
+      el.style.transform = ''; el.style.opacity = '';
+      return;
+    }
+    const ax = g.achse;
+    const raus = ax === 'x' ? 'translate(-120px, 0)' : 'translate(0, -120px)';
+    const an = el.animate([{ transform: el.style.transform, opacity: el.style.opacity }, { transform: raus, opacity: 0 }],
+      { duration: 180, easing: 'ease-in', fill: 'forwards' });
+    an.onfinish = () => {
+      reveal();
+      const neu = cardEl(); if (!neu) return;
+      const rein = ax === 'x' ? 'translate(70px, 0)' : 'translate(0, 70px)';
+      neu.animate([{ transform: rein, opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 380, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    };
   };
   document.addEventListener('keydown', onKey);
   document.addEventListener('touchstart', onTouchStart, { passive: true });
-  document.addEventListener('touchmove', onTouchMove, { passive: true });
+  document.addEventListener('touchmove', onTouchMove, { passive: false });
   document.addEventListener('touchend', onTouchEnd);
   document.addEventListener('touchcancel', onTouchEnd);
   cleanup = () => {
