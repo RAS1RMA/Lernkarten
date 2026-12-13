@@ -1,6 +1,6 @@
 // Service Worker: App-Dateien zwischenspeichern, damit die App offline startet.
 // Bei jeder neuen Version VERSION erhöhen.
-const VERSION = 'lernkarten-v0.9.5';
+const VERSION = 'lernkarten-v0.9.6';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/text.js', 'js/fsrs.js', 'js/sheets.js', 'js/zip.js',
@@ -11,9 +11,10 @@ const FILES = [
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
+// Nur eigene alte Zwischenspeicher löschen: Unter derselben Adresse liegen auch andere Programme (PhotoPairs).
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('lernkarten-') && k !== VERSION).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 // Eigene Dateien: erst Netz (frische Version), sonst Zwischenspeicher. Fremde Adressen (Dropbox) nicht anfassen.
