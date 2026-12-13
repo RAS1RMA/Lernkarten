@@ -64,13 +64,10 @@ a { color: var(--accent); }
 .brand { font-weight: 700; font-size: 1.1rem; text-decoration: none; color: var(--text); }
 .topbar nav { display: flex; gap: 1rem; }
 .topbar nav a { text-decoration: none; font-weight: 500; }
-/* iPad als App: iPadOS legt unter die Statusleiste einen Unschärfe-Verlauf, der weiter reicht als der
-   Sicherheitsabstand. Kopfzeile dort tiefer setzen. Ohne Statusleiste (Browser, Mac) ist der Abstand 0. */
-@media (min-width: 700px) {
-  .topbar { padding-top: calc(env(safe-area-inset-top) * 2 + .6rem); }
-}
-/* iPad-Fenster: Platz für die Fensterknöpfe links oben (siehe app.js) */
-.ipad-fenster .topbar { padding-left: max(3.8rem, env(safe-area-inset-left)); }
+/* iPad als App: iPadOS legt über die obersten ~35 Punkte zeitweise einen Unschärfe-Verlauf und im Fenster die
+   Knöpfe ●●●. env(safe-area-inset-top) ist dort 0, darum fester Abstand: Die Kopfzeile beginnt erst darunter. */
+.ipad-app .topbar { padding-top: 38px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ipad-app .study { min-height: calc(100dvh - 169px); }
 main { max-width: 860px; margin: 0 auto; padding: 1rem max(1rem, env(safe-area-inset-left)); outline: none; }
 h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
 h2 { font-size: 1.15rem; margin: 1.5rem 0 .6rem; }
@@ -163,9 +160,9 @@ table.preview td { white-space: pre-wrap; }
 #toast {
   position: fixed; left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(150%);
   background: var(--text); color: var(--bg); padding: .7rem 1.1rem; border-radius: 10px; font-weight: 600;
-  transition: transform .25s ease; z-index: 50; max-width: 90vw;
+  transition: transform .25s ease, visibility .25s; z-index: 50; max-width: 90vw; visibility: hidden;
 }
-#toast.show { transform: translateX(-50%) translateY(0); }
+#toast.show { transform: translateX(-50%) translateY(0); visibility: visible; }
 
 /* Abgleich */
 .sync-badge { color: var(--muted) !important; min-width: 1.2rem; text-align: center; }
