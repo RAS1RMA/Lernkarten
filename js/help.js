@@ -1,7 +1,7 @@
 // Hilfe-Seite
 export const HELP_HTML = `
 <h1>Hilfe</h1>
-<p>Lernkarten ist eine kostenlose Karteikarten-App für Mac, iPad und iPhone. Sie läuft im Browser,
+<p>Merkolino ist eine kostenlose Karteikarten-App für Mac, iPad und iPhone. Sie läuft im Browser,
 lässt sich wie eine App installieren und funktioniert auch offline.</p>
 
 <details class="panel" open><summary><b>1. App installieren</b></summary>

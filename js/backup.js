@@ -101,7 +101,7 @@ export async function maybeAuto() {
 export async function restore(name) {
   const data = JSON.parse(await read(name));
   const snap = data.col || data;
-  if (!snap.schema || !snap.cards) throw new Error('Die Datei ist keine Lernkarten-Sicherung.');
+  if (!snap.schema || !snap.cards) throw new Error('Die Datei ist keine Merkolino-Sicherung.');
   await create('vor');
   const now = Date.now();
   const cur = S.col;

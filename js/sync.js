@@ -174,7 +174,7 @@ export function sync() {
           if (remote.rev === state.rev) remoteFp = state.fp;
           else {
             const other = JSON.parse(remote.text);
-            if (!other.schema || !other.cards) throw new Error('Die Datei in der Dropbox ist keine Lernkarten-Sammlung.');
+            if (!other.schema || !other.cards) throw new Error('Die Datei in der Dropbox ist keine Merkolino-Sammlung.');
             remoteFp = S.fingerprint(other);
             const merged = S.mergeCollections(S.col, other);
             if (S.fingerprint(merged) !== S.fingerprint(S.col)) {

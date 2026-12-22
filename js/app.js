@@ -8,7 +8,7 @@ import { exportCards } from './export.js';
 import * as Backup from './backup.js';
 import { markupToHtml, htmlToMarkup, setupEditor, applyFormat } from './editor.js';
 
-export const APP_VERSION = '0.9.7';
+export const APP_VERSION = '0.9.8';
 const view = document.getElementById('view');
 const $ = (sel, root = view) => root.querySelector(sel);
 const $$ = (sel, root = view) => [...root.querySelectorAll(sel)];
@@ -60,7 +60,7 @@ function doExport(deckId, format) {
   if (!cards.length) { toast('Keine Karten zum Exportieren'); return; }
   const name = (id) => S.col.decks[id]?.name || '';
   const today = new Date().toISOString().slice(0, 10);
-  const file = exportCards(cards, name, format, `${deckId ? decks[0].name : 'Lernkarten'} ${today}`);
+  const file = exportCards(cards, name, format, `${deckId ? decks[0].name : 'Merkolino'} ${today}`);
   toast(`${cards.length} Karten exportiert: ${file}`);
 }
 
@@ -985,7 +985,7 @@ function viewSettings() {
       <h2 style="margin-top:0">Dropbox-Abgleich</h2>
       <div id="dbx"></div>
     </div>
-    <p class="small muted">Lernkarten ${APP_VERSION} · Lernverfahren FSRS-5</p>`;
+    <p class="small muted">Merkolino ${APP_VERSION} · Lernverfahren FSRS-5</p>`;
   drawDropbox();
   drawBackups();
   $('#bkNow').onclick = async () => {
@@ -999,7 +999,7 @@ function viewSettings() {
     const blob = new Blob([JSON.stringify(S.col)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Lernkarten-Sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `Merkolino-Sicherung-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
@@ -1008,7 +1008,7 @@ function viewSettings() {
     try {
       const parsed = JSON.parse(await f.text());
       const other = parsed.col || parsed;
-      if (!other.schema || !other.cards) throw new Error('Das ist keine Lernkarten-Sicherung.');
+      if (!other.schema || !other.cards) throw new Error('Das ist keine Merkolino-Sicherung.');
       S.replaceCollection(S.mergeCollections(S.col, other));
       await S.flush();
       toast('Sicherung eingelesen');
@@ -1044,7 +1044,7 @@ async function drawBackups() {
         const blob = new Blob([await Backup.read(b.name)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'Lernkarten-Sicherung-' + b.name;
+        a.download = 'Merkolino-Sicherung-' + b.name;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       } catch (err) { toast('Fehler: ' + err.message); }
@@ -1114,7 +1114,7 @@ function drawLockOverlay(st) {
   const l = st.lock || {};
   ov.innerHTML = `<div class="panel lock-box" role="dialog" aria-modal="true">
     <h2 style="margin-top:0">🔒 Gerade auf „${esc(l.name || 'anderem Gerät')}“ geöffnet</h2>
-    <p>${st.takenOver ? 'Ein anderes Gerät hat übernommen.' : 'Lernkarten ist dort noch aktiv.'} Zuletzt aktiv: ${fmtTime(l.t)}.</p>
+    <p>${st.takenOver ? 'Ein anderes Gerät hat übernommen.' : 'Merkolino ist dort noch aktiv.'} Zuletzt aktiv: ${fmtTime(l.t)}.</p>
     <p class="muted small">Schließ die App am besten dort. Wenn du hier trotzdem weitermachst, werden beide Stände zusammengeführt – es geht nichts verloren.</p>
     <div class="row"><button class="primary" id="lockTake">Hier weitermachen</button><button id="lockRetry">Erneut prüfen</button></div>
   </div>`;
